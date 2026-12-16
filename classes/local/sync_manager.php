@@ -1,0 +1,533 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+namespace local_confluencebridge\local;
+
+use local_confluencebridge\api\api_exception;
+use local_confluencebridge\api\client;
+
+/**
+ * Brings one course and its Confluence side in line: space, page and permissions.
+ *
+ * @package    local_confluencebridge
+ * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class sync_manager {
+    /** @var int Per run, ask Confluence about at most this many unknown users. */
+    private const MAX_LOOKUPS = 200;
+
+    /** @var client API client. */
+    private client $client;
+    /** @var \stdClass Site row. */
+    private \stdClass $site;
+    /** @var array Rule that applies. */
+    private array $rule;
+    /** @var \stdClass Course row. */
+    private \stdClass $course;
+    /** @var bool When true nothing is written to Confluence. */
+    private bool $dryrun;
+    /** @var string[] Messages collected during the run. */
+    private array $messages = [];
+    /** @var string Worst status seen so far. */
+    private string $status = logger::OK;
+
+    /**
+     * Constructor.
+     *
+     * @param client $client API client for the rule's site.
+     * @param \stdClass $site Site row.
+     * @param array $rule Rule (as returned by rule_repository).
+     * @param \stdClass $course Course row.
+     * @param bool $dryrun Do not change anything in Confluence.
+     */
+    public function __construct(client $client, \stdClass $site, array $rule, \stdClass $course, bool $dryrun = false) {
+        $this->client = $client;
+        $this->site = $site;
+        $this->rule = $rule;
+        $this->course = $course;
+        $this->dryrun = $dryrun;
+    }
+
+    /**
+     * Sync one course by id. Finds the rule and the site itself and never throws.
+     *
+     * @param int $courseid Course id.
+     * @param int|null $userid User who asked for it, for the log.
+     * @return array With status and messages.
+     */
+    public static function run(int $courseid, ?int $userid = null): array {
+        global $DB;
+        $course = $DB->get_record('course', ['id' => $courseid]);
+        if (!$course) {
+            return ['status' => logger::ERROR, 'messages' => ['Course not found.']];
+        }
+        $rule = rule_repository::for_course($course);
+        if (!$rule) {
+            return ['status' => 'skipped', 'messages' => ['No rule applies to this course.']];
+        }
+        $site = site_repository::get((int) $rule['siteid']);
+        if (!$site->enabled) {
+            return ['status' => 'skipped', 'messages' => ['The site "' . $site->name . '" is switched off.']];
+        }
+        try {
+            $manager = new self(site_repository::client_for($site), $site, $rule, $course,
+                (bool) get_config('local_confluencebridge', 'dryrun'));
+            return $manager->execute($userid);
+        } catch (\Throwable $e) {
+            $message = $e instanceof api_exception ? $e->getMessage() . ' ' . ($e->debuginfo ?? '') : $e->getMessage();
+            logger::log('sync', logger::ERROR, trim($message), (int) $course->id, (int) $site->id, $userid);
+            self::remember_status((int) $course->id, (int) $site->id, 'error', trim($message));
+            return ['status' => logger::ERROR, 'messages' => [trim($message)]];
+        }
+    }
+
+    /**
+     * Do the work.
+     *
+     * @param int|null $userid User who asked for it.
+     * @return array With status and messages.
+     * @throws api_exception When Confluence refuses something essential.
+     */
+    public function execute(?int $userid = null): array {
+        $vars = $this->vars();
+        $space = $this->ensure_space($vars);
+        if ($space === null) {
+            return $this->finish($userid);
+        }
+        $spacekey = (string) $space['key'];
+        $link = $this->upsert_link($spacekey, (string) $space['id']);
+        $this->publish_page($link, $space, $vars);
+        $link = $this->link();
+        if (($this->rule['permmode'] ?? 'none') !== 'none') {
+            $this->sync_permissions($link, $spacekey, $vars);
+        }
+        $this->touch_link($link);
+        return $this->finish($userid);
+    }
+
+    /**
+     * Placeholder values for templates.
+     *
+     * @return array
+     */
+    private function vars(): array {
+        $category = \core_course_category::get($this->course->category, IGNORE_MISSING, true);
+        return [
+            'shortname' => $this->course->shortname,
+            'fullname' => $this->course->fullname,
+            'idnumber' => $this->course->idnumber ?? '',
+            'id' => (string) $this->course->id,
+            'category' => $category ? $category->get_formatted_name() : '',
+        ];
+    }
+
+    /**
+     * Note a message and raise the status if needed.
+     *
+     * @param string $message Message.
+     * @param string $status Status the message implies.
+     * @return void
+     */
+    private function note(string $message, string $status = logger::OK): void {
+        $this->messages[] = $message;
+        $order = [logger::OK => 0, logger::DRYRUN => 1, logger::WARNING => 2, logger::ERROR => 3];
+        if ($order[$status] > $order[$this->status]) {
+            $this->status = $status;
+        }
+    }
+
+    /**
+     * Log and return the outcome.
+     *
+     * @param int|null $userid Acting user.
+     * @return array
+     */
+    private function finish(?int $userid): array {
+        $status = $this->dryrun && $this->status === logger::OK ? logger::DRYRUN : $this->status;
+        logger::log('sync', $status, implode(' | ', $this->messages), (int) $this->course->id, (int) $this->site->id, $userid);
+        return ['status' => $status, 'messages' => $this->messages];
+    }
+
+    /**
+     * Find or create the space for this course.
+     *
+     * @param array $vars Template values.
+     * @return array|null Space data, or null when a dry run stopped before creating it.
+     */
+    private function ensure_space(array $vars): ?array {
+        $mode = $this->rule['linkmode'];
+        if ($mode === 'ownspace') {
+            $key = key_generator::space_key($this->rule['spacekeytemplate'] ?: 'M{id}', $vars);
+            $space = $this->client->get_space_by_key($key);
+            if ($space) {
+                return $space;
+            }
+            $name = key_generator::render($this->rule['spacenametemplate'] ?: '{fullname}', $vars);
+            if ($this->dryrun) {
+                $this->note("Dry run: would create the space {$key} ({$name}).", logger::DRYRUN);
+                return null;
+            }
+            $created = $this->client->create_space($key, $name, 'Created by Moodle for course ' . $this->course->shortname);
+            $space = $this->client->get_space_by_key($key) ?? $created;
+            $this->note("Created space {$key}.");
+            return $space;
+        }
+        $key = (string) $this->rule['sharedspacekey'];
+        $space = $this->client->get_space_by_key($key);
+        if (!$space) {
+            throw new api_exception("The space {$key} named in the rule does not exist, or the connected account cannot see it.");
+        }
+        return $space;
+    }
+
+    /**
+     * Current link row, if any.
+     *
+     * @return \stdClass|null
+     */
+    private function link(): ?\stdClass {
+        global $DB;
+        $row = $DB->get_record('local_confluencebridge_link', [
+            'courseid' => $this->course->id, 'siteid' => $this->site->id]);
+        return $row ?: null;
+    }
+
+    /**
+     * Create or refresh the link row.
+     *
+     * @param string $spacekey Space key.
+     * @param string $spaceid Space id.
+     * @return \stdClass
+     */
+    private function upsert_link(string $spacekey, string $spaceid): \stdClass {
+        global $DB;
+        $now = time();
+        $link = $this->link();
+        if ($link) {
+            $link->spacekey = $spacekey;
+            $link->spaceid = $spaceid;
+            $link->ruleid = $this->rule['id'];
+            $link->timemodified = $now;
+            if (!$this->dryrun) {
+                $DB->update_record('local_confluencebridge_link', $link);
+            }
+            return $link;
+        }
+        $link = (object) [
+            'courseid' => $this->course->id, 'siteid' => $this->site->id, 'ruleid' => $this->rule['id'],
+            'spaceid' => $spaceid, 'spacekey' => $spacekey, 'rootpageid' => null, 'rooturl' => null,
+            'contenthash' => null, 'lastsync' => 0, 'laststatus' => 'new', 'lasterror' => null,
+            'timecreated' => $now, 'timemodified' => $now,
+        ];
+        if (!$this->dryrun) {
+            $link->id = $DB->insert_record('local_confluencebridge_link', $link);
+        }
+        return $link;
+    }
+
+    /**
+     * Create or update the course page.
+     *
+     * @param \stdClass $link Link row.
+     * @param array $space Space data.
+     * @param array $vars Template values.
+     * @return void
+     */
+    private function publish_page(\stdClass $link, array $space, array $vars): void {
+        global $DB;
+        $options = $this->rule['publish'] ?? [];
+        if ($this->rule['linkmode'] === 'existing' || !array_filter($options)) {
+            return;
+        }
+        $title = key_generator::render($this->rule['pagetitletemplate'] ?: '{fullname} ({shortname})', $vars);
+        $body = content_builder::course_page(course_data::collect($this->course, $options), $options);
+        $hash = content_builder::hash($title . "\n" . $body);
+        if (!empty($link->rootpageid) && $link->contenthash === $hash) {
+            $this->note('Page is up to date.');
+            return;
+        }
+        if ($this->dryrun) {
+            $this->note('Dry run: would ' . (empty($link->rootpageid) ? 'create' : 'update') . " the page \"{$title}\".",
+                logger::DRYRUN);
+            return;
+        }
+        $spaceid = (string) $space['id'];
+        if (!empty($link->rootpageid)) {
+            $page = $this->client->get_page((string) $link->rootpageid);
+            $version = (int) ($page['version']['number'] ?? 1);
+            $this->client->update_page((string) $link->rootpageid, $title, $body, $version, 'Updated by Moodle');
+            $pageid = (string) $link->rootpageid;
+            $this->note("Updated page \"{$title}\".");
+        } else {
+            if ($this->client->find_page_by_title($spaceid, $title)) {
+                throw new api_exception("A page titled \"{$title}\" already exists in the space. The plugin never overwrites "
+                    . 'pages it did not create. Rename that page or change the page title template in the rule.');
+            }
+            $parent = $this->rule['linkmode'] === 'sharedspace' ? (string) $this->rule['parentpageid'] : null;
+            $page = $this->client->create_page($spaceid, $title, $body, $parent);
+            $pageid = (string) $page['id'];
+            $this->note("Created page \"{$title}\".");
+        }
+        $link->rootpageid = $pageid;
+        $link->rooturl = $this->site->siteurl . '/wiki/spaces/' . $space['key'] . '/pages/' . $pageid;
+        $link->contenthash = $hash;
+        $DB->update_record('local_confluencebridge_link', $link);
+    }
+
+    /**
+     * Mark the link as synced.
+     *
+     * @param \stdClass $link Link row.
+     * @return void
+     */
+    private function touch_link(?\stdClass $link): void {
+        global $DB;
+        if ($this->dryrun || !$link || empty($link->id)) {
+            return;
+        }
+        $DB->update_record('local_confluencebridge_link', (object) [
+            'id' => $link->id, 'lastsync' => time(), 'timemodified' => time(),
+            'laststatus' => $this->status === logger::OK ? 'ok' : $this->status, 'lasterror' => null,
+        ]);
+    }
+
+    /**
+     * Store a failure on the link, if one exists.
+     *
+     * @param int $courseid Course id.
+     * @param int $siteid Site id.
+     * @param string $status Status.
+     * @param string $error Error text.
+     * @return void
+     */
+    private static function remember_status(int $courseid, int $siteid, string $status, string $error): void {
+        global $DB;
+        $link = $DB->get_record('local_confluencebridge_link', ['courseid' => $courseid, 'siteid' => $siteid]);
+        if ($link) {
+            $DB->update_record('local_confluencebridge_link', (object) [
+                'id' => $link->id, 'laststatus' => $status, 'lasterror' => substr($error, 0, 2000),
+                'timemodified' => time(),
+            ]);
+        }
+    }
+
+    /**
+     * Compute and apply the space permissions.
+     *
+     * @param \stdClass|null $link Link row.
+     * @param string $spacekey Space key.
+     * @param array $vars Template values.
+     * @return void
+     */
+    private function sync_permissions(?\stdClass $link, string $spacekey, array $vars): void {
+        global $DB;
+        if (!$link || empty($link->id)) {
+            $this->note('Dry run: permissions are checked after the link exists.', logger::DRYRUN);
+            return;
+        }
+        $desired = $this->rule['permmode'] === 'groups' ? $this->desired_for_groups($vars) : $this->desired_for_users($link);
+        $actual = $this->client->get_space_permissions($spacekey);
+        $managed = array_map(fn($r) => (array) $r, $DB->get_records('local_confluencebridge_grant', ['linkid' => $link->id]));
+        $plan = permission_planner::plan($desired, $actual, $managed);
+
+        $added = $removed = $failed = 0;
+        foreach ($plan['add'] as $row) {
+            if ($this->dryrun) {
+                $added++;
+                continue;
+            }
+            try {
+                $this->client->add_space_permission($spacekey, $row['subjecttype'], $row['identifier'], $row['operation'],
+                    $row['target']);
+                $row['linkid'] = $link->id;
+                $row['timecreated'] = time();
+                if (!$DB->record_exists('local_confluencebridge_grant', array_diff_key($row, ['timecreated' => 1]))) {
+                    $DB->insert_record('local_confluencebridge_grant', (object) $row);
+                }
+                $added++;
+            } catch (api_exception $e) {
+                $failed++;
+                $this->note("Could not grant {$row['operation']}:{$row['target']} to {$row['subjecttype']} "
+                    . "{$row['identifier']}: " . $e->getMessage(), logger::WARNING);
+            }
+        }
+        foreach ($plan['remove'] as $row) {
+            if ($this->dryrun) {
+                $removed++;
+                continue;
+            }
+            try {
+                $this->client->remove_space_permission($spacekey, (string) $row['id']);
+                $DB->delete_records('local_confluencebridge_grant', [
+                    'linkid' => $link->id, 'subjecttype' => $row['subjecttype'], 'identifier' => $row['identifier'],
+                    'operation' => $row['operation'], 'target' => $row['target']]);
+                $removed++;
+            } catch (api_exception $e) {
+                $failed++;
+                $this->note('Could not remove a permission: ' . $e->getMessage(), logger::WARNING);
+            }
+        }
+        $prefix = $this->dryrun ? 'Dry run: would change' : 'Changed';
+        $this->note("{$prefix} permissions: +{$added} / -{$removed}, {$plan['keep']} already fine"
+            . ($failed ? ", {$failed} failed" : '') . '.', $this->dryrun ? logger::DRYRUN : logger::OK);
+    }
+
+    /**
+     * Desired rows for groups mode: one group per mapped role.
+     *
+     * @param array $vars Template values.
+     * @return array
+     */
+    private function desired_for_groups(array $vars): array {
+        $rows = [];
+        foreach ($this->rule['roles'] as $entry) {
+            $name = key_generator::render($entry['group'], $vars);
+            $groupid = $this->client->find_group_id($name);
+            if ($groupid === null || $groupid === '') {
+                $this->note("The Confluence group \"{$name}\" does not exist yet, so nothing was granted to it.",
+                    logger::WARNING);
+                continue;
+            }
+            $rows = array_merge($rows, permission_planner::expand('group', $groupid, $entry['level']));
+        }
+        return $rows;
+    }
+
+    /**
+     * Desired rows for users mode: the strongest level per matched user.
+     *
+     * @param \stdClass $link Link row.
+     * @return array
+     */
+    private function desired_for_users(\stdClass $link): array {
+        global $DB;
+        $levelbyrole = [];
+        foreach ($this->rule['roles'] as $entry) {
+            $levelbyrole[$entry['role']] = $entry['level'];
+        }
+        if (!$levelbyrole) {
+            return [];
+        }
+        $context = \context_course::instance($this->course->id);
+        $sql = "SELECT ra.id, ra.userid, r.shortname
+                  FROM {role_assignments} ra
+                  JOIN {role} r ON r.id = ra.roleid
+                  JOIN {user} u ON u.id = ra.userid AND u.deleted = 0 AND u.suspended = 0
+                 WHERE ra.contextid = :ctx
+                   AND EXISTS (SELECT 1
+                                 FROM {user_enrolments} ue
+                                 JOIN {enrol} e ON e.id = ue.enrolid
+                                WHERE e.courseid = :courseid AND ue.userid = ra.userid
+                                      AND ue.status = 0 AND e.status = 0
+                                      AND (ue.timeend = 0 OR ue.timeend > :now))";
+        $levels = [];
+        $assignments = $DB->get_recordset_sql($sql, ['ctx' => $context->id, 'courseid' => $this->course->id, 'now' => time()]);
+        foreach ($assignments as $ra) {
+            if (isset($levelbyrole[$ra->shortname])) {
+                $levels[$ra->userid][] = $levelbyrole[$ra->shortname];
+            }
+        }
+        $assignments->close();
+        $accounts = $this->accounts_for(array_keys($levels));
+        $rows = [];
+        $unmatched = 0;
+        foreach ($levels as $userid => $userlevels) {
+            if (empty($accounts[$userid])) {
+                $unmatched++;
+                continue;
+            }
+            $rows = array_merge($rows, permission_planner::expand('user', $accounts[$userid], levels::strongest($userlevels)));
+        }
+        if ($unmatched) {
+            $this->note("{$unmatched} user(s) could not be matched to an Atlassian account and got no access. "
+                . 'They can connect their account from their profile menu, or an admin can add the mapping.', logger::WARNING);
+        }
+        return $rows;
+    }
+
+    /**
+     * Map Moodle users to Atlassian account ids.
+     *
+     * Order of trust: a person's own OAuth connection or an admin's manual entry always wins. Otherwise the
+     * site's identity field is read (e-mail, username, a custom profile field, ...). If it holds an account id
+     * it is used directly; if it holds an e-mail, Confluence is asked who has it. Results are cached and
+     * refreshed when the field value changes.
+     *
+     * @param int[] $userids Moodle user ids.
+     * @return array userid => accountid
+     */
+    private function accounts_for(array $userids): array {
+        global $DB;
+        if (!$userids) {
+            return [];
+        }
+        $field = $this->site->identityfield ?: 'email';
+        $mode = $this->site->identitymode ?: identity::MODE_EMAIL;
+        $values = identity::values_for($userids, $field);
+
+        [$insql, $params] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED);
+        $params['siteid'] = $this->site->id;
+        $rows = $DB->get_records_select('local_confluencebridge_account', "siteid = :siteid AND userid $insql", $params);
+        $known = [];
+        $stale = [];
+        foreach ($rows as $row) {
+            $value = identity::normalise($values[$row->userid] ?? '', $mode);
+            $fresh = in_array($row->source, ['oauth', 'manual'], true)
+                || ($value !== null && $row->sourcehash === identity::fingerprint($field, $mode, $value));
+            if ($fresh) {
+                $known[$row->userid] = $row->accountid;
+            } else {
+                $stale[$row->userid] = $row->id;
+            }
+        }
+        if ($stale) {
+            $DB->delete_records_list('local_confluencebridge_account', 'id', array_values($stale));
+        }
+
+        $lookups = 0;
+        $lookupsallowed = $mode === identity::MODE_ACCOUNTID || get_config('local_confluencebridge', 'resolveemail') !== '0';
+        $namefields = implode(',', \core_user\fields::get_name_fields());
+        $missing = array_diff($userids, array_keys($known));
+        $users = $missing ? $DB->get_records_list('user', 'id', $missing, '', 'id, ' . $namefields) : [];
+        foreach ($missing as $userid) {
+            $value = identity::normalise($values[$userid] ?? '', $mode);
+            if ($value === null || !$lookupsallowed) {
+                continue;
+            }
+            $accountid = $value;
+            if ($mode === identity::MODE_EMAIL) {
+                if ($lookups++ >= self::MAX_LOOKUPS) {
+                    continue;
+                }
+                try {
+                    $accountid = $this->client->find_account_id_by_email($value, fullname($users[$userid]));
+                } catch (api_exception $e) {
+                    continue;
+                }
+                if (!$accountid) {
+                    continue;
+                }
+            }
+            $known[$userid] = $accountid;
+            $DB->insert_record('local_confluencebridge_account', (object) [
+                'userid' => $userid, 'siteid' => $this->site->id, 'accountid' => $accountid,
+                'source' => $mode === identity::MODE_EMAIL ? 'email' : 'field',
+                'sourcehash' => identity::fingerprint($field, $mode, $value), 'timecreated' => time()]);
+        }
+        return $known;
+    }
+}

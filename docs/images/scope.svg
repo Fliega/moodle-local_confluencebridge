@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="1200" height="380" rx="16" fill="#f8fafc" stroke="#dfe1e6"/>
+<text x="30" y="44" font-size="20" font-weight="700" fill="#172b4d">Which rule wins? The most specific one.</text>
+<g font-size="14" fill="#172b4d">
+<rect x="30" y="70" width="520" height="270" rx="12" fill="#e9f2ff" stroke="#0052cc"/><text x="46" y="96" font-weight="700">Site rule · fallback for everything</text>
+<rect x="60" y="112" width="460" height="200" rx="10" fill="#deebff" stroke="#4c9aff"/><text x="76" y="138" font-weight="700">Category rule · Faculty of Science</text>
+<rect x="90" y="154" width="400" height="130" rx="9" fill="#cce0ff" stroke="#4c9aff"/><text x="106" y="180" font-weight="700">Sub-category rule · Mathematics</text>
+<rect x="120" y="200" width="340" height="62" rx="8" fill="#fff" stroke="#0052cc" stroke-width="2"/><text x="136" y="226" font-weight="700">Course rule · Analysis I</text><text x="136" y="247" font-size="12">beats everything above it</text>
+</g>
+<g font-size="14" fill="#172b4d"><text x="610" y="96" font-weight="700">Four levels, from careful to powerful</text>
+<g transform="translate(610,112)"><rect width="560" height="40" rx="6" fill="#e3fcef"/><text x="14" y="25"><tspan font-weight="700">view</tspan>  ·  read pages</text>
+<rect y="50" width="560" height="40" rx="6" fill="#deebff"/><text x="14" y="75"><tspan font-weight="700">comment</tspan>  ·  view + comment</text>
+<rect y="100" width="560" height="40" rx="6" fill="#fff0b3"/><text x="14" y="125"><tspan font-weight="700">edit</tspan>  ·  comment + create pages and attachments</text>
+<rect y="150" width="560" height="40" rx="6" fill="#ffd2cc"/><text x="14" y="175"><tspan font-weight="700">admin</tspan>  ·  edit + delete + manage the space</text></g>
+<text x="610" y="338" font-size="13" fill="#42526e">Someone with two roles gets the higher level. Moodle only removes permissions it granted itself.</text></g>
+</svg>

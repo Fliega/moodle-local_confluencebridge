@@ -1,0 +1,228 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+namespace local_confluencebridge;
+
+use local_confluencebridge\api\api_exception;
+use local_confluencebridge\api\client;
+use local_confluencebridge\api\connection;
+use local_confluencebridge\http\response;
+
+/**
+ * Tests for the API client, using a fake transport.
+ *
+ * @package    local_confluencebridge
+ * @category   test
+ * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \local_confluencebridge\api\client
+ * @covers     \local_confluencebridge\api\connection
+ * @covers     \local_confluencebridge\http\response
+ */
+final class client_test extends \basic_testcase {
+    /**
+     * Load the fake transport.
+     */
+    public static function setUpBeforeClass(): void {
+        require_once(__DIR__ . '/fixtures/fake_transport.php');
+    }
+
+    /**
+     * Build a client on a fake transport.
+     *
+     * @param fake_transport $fake The transport.
+     * @param string $auth Auth type.
+     * @return client
+     */
+    private function client(fake_transport $fake, string $auth = connection::AUTH_APITOKEN): client {
+        $connection = new connection('https://acme.atlassian.net/', $auth, 'bot@acme.test', 'tok', 'cloud-1');
+        return new client($connection, $fake);
+    }
+
+    /**
+     * API token mode: basic auth against the site host.
+     */
+    public function test_apitoken_requests(): void {
+        $fake = (new fake_transport())->json('GET /wiki/api/v2/spaces', ['results' => []]);
+        $this->client($fake)->ping();
+        $request = $fake->requests[0];
+        $this->assertSame('https://acme.atlassian.net/wiki/api/v2/spaces?limit=1', $request['url']);
+        $this->assertSame('Basic ' . base64_encode('bot@acme.test:tok'), $request['headers']['Authorization']);
+    }
+
+    /**
+     * OAuth mode goes through the Atlassian gateway with a bearer token.
+     */
+    public function test_oauth_requests(): void {
+        $fake = (new fake_transport())->json('GET /ex/confluence/cloud-1/wiki/api/v2/spaces', ['results' => []]);
+        $this->client($fake, connection::AUTH_OAUTH)->ping();
+        $this->assertSame('https://api.atlassian.com/ex/confluence/cloud-1/wiki/api/v2/spaces?limit=1', $fake->requests[0]['url']);
+        $this->assertSame('Bearer tok', $fake->requests[0]['headers']['Authorization']);
+    }
+
+    /**
+     * Finding a space.
+     */
+    public function test_get_space_by_key(): void {
+        $fake = (new fake_transport())->json('GET /wiki/api/v2/spaces?keys=ABC', ['results' => [['id' => '9', 'key' => 'ABC']]]);
+        $this->assertSame('9', $this->client($fake)->get_space_by_key('ABC')['id']);
+        $empty = (new fake_transport())->json('GET /wiki/api/v2/spaces', ['results' => []]);
+        $this->assertNull($this->client($empty)->get_space_by_key('NOPE'));
+    }
+
+    /**
+     * Creating a page sends the v2 payload.
+     */
+    public function test_create_page_payload(): void {
+        $fake = (new fake_transport())->json('POST /wiki/api/v2/pages', ['id' => '55']);
+        $page = $this->client($fake)->create_page('9', 'Title', '<p>x</p>', '12');
+        $this->assertSame('55', $page['id']);
+        $body = json_decode($fake->requests[0]['body'], true);
+        $this->assertSame('9', $body['spaceId']);
+        $this->assertSame('12', $body['parentId']);
+        $this->assertSame('current', $body['status']);
+        $this->assertSame(['representation' => 'storage', 'value' => '<p>x</p>'], $body['body']);
+    }
+
+    /**
+     * A page without parent leaves parentId out.
+     */
+    public function test_create_page_without_parent(): void {
+        $fake = (new fake_transport())->json('POST /wiki/api/v2/pages', ['id' => '55']);
+        $this->client($fake)->create_page('9', 'T', 'b');
+        $this->assertArrayNotHasKey('parentId', json_decode($fake->requests[0]['body'], true));
+    }
+
+    /**
+     * Updating needs the next version number.
+     */
+    public function test_update_page_bumps_version(): void {
+        $fake = (new fake_transport())->json('PUT /wiki/api/v2/pages/55', ['id' => '55']);
+        $this->client($fake)->update_page('55', 'T', 'b', 4, 'msg');
+        $body = json_decode($fake->requests[0]['body'], true);
+        $this->assertSame(5, $body['version']['number']);
+        $this->assertSame('msg', $body['version']['message']);
+    }
+
+    /**
+     * Permission grant payload.
+     */
+    public function test_add_space_permission(): void {
+        $fake = (new fake_transport())->json('POST /wiki/rest/api/space/ABC/permission', ['id' => 1]);
+        $this->client($fake)->add_space_permission('ABC', 'group', 'g-1', 'read', 'space');
+        $this->assertSame(['subject' => ['type' => 'group', 'identifier' => 'g-1'],
+            'operation' => ['key' => 'read', 'target' => 'space']], json_decode($fake->requests[0]['body'], true));
+    }
+
+    /**
+     * Nested permission structure becomes flat rows.
+     */
+    public function test_flatten_permissions(): void {
+        $rows = client::flatten_permissions([
+            ['id' => 11, 'operation' => ['operation' => 'read', 'targetType' => 'space'],
+                'subjects' => ['user' => ['results' => [['accountId' => 'a1'], ['accountId' => 'a2']]],
+                    'group' => ['results' => [['id' => 'g1', 'name' => 'staff']]]]],
+        ]);
+        $this->assertCount(3, $rows);
+        $this->assertSame(['id' => '11', 'subjecttype' => 'user', 'identifier' => 'a1', 'operation' => 'read', 'target' => 'space'],
+            $rows[0]);
+        $this->assertSame('g1', $rows[2]['identifier']);
+    }
+
+    /**
+     * Group lookup ignores case and finds the id.
+     */
+    public function test_find_group_id(): void {
+        $fake = (new fake_transport())->json('GET /wiki/rest/api/group', [
+            'results' => [['id' => 'g7', 'name' => 'Moodle-ANA1-Students']]]);
+        $this->assertSame('g7', $this->client($fake)->find_group_id('moodle-ana1-students'));
+        $this->assertNull($this->client($fake)->find_group_id('other'));
+    }
+
+    /**
+     * E-mail lookup only accepts an exact visible match.
+     */
+    public function test_find_account_by_email_requires_exact_match(): void {
+        $fake = (new fake_transport())->json('GET /wiki/rest/api/search/user', ['results' => [
+            ['user' => ['accountId' => 'nope', 'email' => 'other@acme.test']],
+            ['user' => ['accountId' => 'hidden']],
+            ['user' => ['accountId' => 'yes', 'email' => 'Lena@Acme.test']],
+        ]]);
+        $this->assertSame('yes', $this->client($fake)->find_account_id_by_email('lena@acme.test', 'Lena H'));
+        $none = (new fake_transport())->json('GET /wiki/rest/api/search/user', ['results' => [['user' => ['accountId' => 'x']]]]);
+        $this->assertNull($this->client($none)->find_account_id_by_email('lena@acme.test', 'Lena H'));
+    }
+
+    /**
+     * Pagination follows the next link.
+     */
+    public function test_paginate(): void {
+        $fake = (new fake_transport())
+            ->json('GET /wiki/api/v2/pages?cursor=2', ['results' => [['id' => 3]]])
+            ->json('GET /wiki/api/v2/pages', ['results' => [['id' => 1], ['id' => 2]],
+                '_links' => ['next' => '/wiki/api/v2/pages?cursor=2']]);
+        $items = $this->client($fake)->paginate('/wiki/api/v2/pages', ['limit' => 2]);
+        $this->assertCount(3, $items);
+    }
+
+    /**
+     * Errors carry the status and a hint a human can use.
+     */
+    public function test_errors(): void {
+        $cases = [401 => 'credentials', 403 => 'permissions', 404 => 'Not found', 429 => 'rate limiting', 503 => 'problem'];
+        foreach ($cases as $status => $word) {
+            $answer = new response($status, '{"x":1}', ['Retry-After' => '30']);
+            $fake = (new fake_transport())->on('GET /wiki/api/v2/spaces', $answer);
+            try {
+                $this->client($fake)->ping();
+                $this->fail("expected an exception for {$status}");
+            } catch (api_exception $e) {
+                $this->assertSame($status, $e->status);
+                $this->assertSame(30, $e->retryafter);
+            }
+        }
+    }
+
+    /**
+     * An empty 204 answer is fine.
+     */
+    public function test_empty_answer_is_ok(): void {
+        $fake = (new fake_transport())->on('DELETE /wiki/rest/api/space/ABC/permission/5', new response(204, ''));
+        $this->client($fake)->remove_space_permission('ABC', '5');
+        $this->assertCount(1, $fake->sent('DELETE'));
+    }
+
+    /**
+     * Special characters in path parts are encoded.
+     */
+    public function test_path_parts_are_encoded(): void {
+        $fake = (new fake_transport())->json('GET /wiki/api/v2/pages/', ['id' => '1']);
+        $this->client($fake)->get_page('1/../2');
+        $this->assertStringContainsString('1%2F..%2F2', $fake->requests[0]['url']);
+    }
+
+    /**
+     * The response helper decodes JSON and reads headers case-insensitively.
+     */
+    public function test_response_helpers(): void {
+        $response = new response(200, '{"a":1}', ['Content-Type' => 'application/json']);
+        $this->assertTrue($response->ok());
+        $this->assertSame(['a' => 1], $response->json());
+        $this->assertSame('application/json', $response->header('content-type'));
+        $this->assertNull((new response(200, 'not json'))->json());
+        $this->assertFalse((new response(500))->ok());
+    }
+}

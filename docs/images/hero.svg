@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 340" width="1280" height="340" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b2a55"/><stop offset="1" stop-color="#0052cc"/></linearGradient></defs>
+<rect width="1280" height="340" rx="20" fill="url(#g)"/>
+<g opacity=".1" fill="none" stroke="#fff" stroke-width="2"><circle cx="1130" cy="60" r="150"/><circle cx="1130" cy="60" r="95"/><circle cx="180" cy="330" r="120"/></g>
+<text x="70" y="112" font-size="20" fill="#9ec5ff" letter-spacing="5">MOODLE  ⇄  CONFLUENCE CLOUD</text>
+<text x="70" y="184" font-size="64" font-weight="700" fill="#fff">Confluence Bridge</text>
+<text x="70" y="238" font-size="26" fill="#d6e6ff">Every course gets its own corner of Confluence.</text>
+<text x="70" y="276" font-size="26" fill="#d6e6ff">With the right people in it, and nobody else.</text>
+<g transform="translate(900,92)">
+<rect width="300" height="170" rx="14" fill="#fff"/>
+<rect x="18" y="18" width="12" height="12" rx="3" fill="#f98012"/><text x="38" y="29" font-size="13" font-weight="700" fill="#172b4d">Analysis I  →  space SCI42</text>
+<rect x="18" y="46" width="264" height="26" rx="5" fill="#deebff"/><text x="28" y="64" font-size="12" fill="#0052cc">moodle-ANA1-teachers · edit</text>
+<rect x="18" y="80" width="264" height="26" rx="5" fill="#e3fcef"/><text x="28" y="98" font-size="12" fill="#006644">moodle-ANA1-students · view</text>
+<rect x="18" y="114" width="264" height="26" rx="5" fill="#f4f5f7"/><text x="28" y="132" font-size="12" fill="#5e6c84">confluence-admins · untouched</text>
+<text x="18" y="158" font-size="11" fill="#6b778c">Moodle only removes what Moodle granted</text></g>
+</svg>

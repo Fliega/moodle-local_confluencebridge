@@ -1,0 +1,95 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_confluencebridge/course_panel
+
+    The Confluence panel shown inside a course.
+
+    Example context (json):
+    {
+        "haslink": true,
+        "cansync": true,
+        "canlink": true,
+        "courseid": 42,
+        "syncurl": "https://moodle.example.com/local/confluencebridge/course.php?id=42&sync=1&sesskey=abc",
+        "sitename": "Acme Cloud",
+        "spacekey": "ANALYSIS1",
+        "spaceurl": "https://acme.atlassian.net/wiki/spaces/ANALYSIS1",
+        "hasroot": true,
+        "rooturl": "https://acme.atlassian.net/wiki/spaces/ANALYSIS1/pages/12345",
+        "rootviewurl": "https://moodle.example.com/local/confluencebridge/page.php?id=42&pageid=12345",
+        "laststatus": "ok",
+        "statusok": true,
+        "statuserror": false,
+        "lastsync": "Sunday, 6 December 2026, 2:17 AM",
+        "lasterror": "",
+        "haspages": true,
+        "pages": [
+            {"title": "Exam rules", "viewurl": "https://moodle.example.com/local/confluencebridge/page.php?id=42&pageid=777",
+             "externalurl": "https://acme.atlassian.net/wiki/spaces/ANALYSIS1/pages/777"}
+        ],
+        "formhtml": "<form></form>"
+    }
+}}
+<div class="local-confluencebridge-panel">
+    {{#haslink}}
+        <div class="card mb-3">
+            <div class="card-body">
+                <h4 class="card-title h5">{{#str}} linkedspace, local_confluencebridge {{/str}}</h4>
+                <dl class="row mb-0">
+                    <dt class="col-sm-3">{{#str}} site, local_confluencebridge {{/str}}</dt>
+                    <dd class="col-sm-9">{{{sitename}}}</dd>
+                    <dt class="col-sm-3">{{#str}} space, local_confluencebridge {{/str}}</dt>
+                    <dd class="col-sm-9"><a href="{{{spaceurl}}}" target="_blank" rel="noopener noreferrer">{{{spacekey}}}</a></dd>
+                    <dt class="col-sm-3">{{#str}} laststatus, local_confluencebridge {{/str}}</dt>
+                    <dd class="col-sm-9">
+                        {{#statusok}}<span class="badge bg-success text-white">{{{laststatus}}}</span>{{/statusok}}
+                        {{#statuserror}}<span class="badge bg-danger text-white">{{{laststatus}}}</span>{{/statuserror}}
+                        {{^statusok}}{{^statuserror}}<span class="badge bg-secondary text-white">{{{laststatus}}}</span>{{/statuserror}}{{/statusok}}
+                        <span class="text-muted ms-2">{{lastsync}}</span>
+                    </dd>
+                </dl>
+                {{#lasterror}}<div class="alert alert-danger mt-3 mb-0">{{{lasterror}}}</div>{{/lasterror}}
+                {{#hasroot}}
+                    <p class="mt-3 mb-0">
+                        <a class="btn btn-primary" href="{{{rootviewurl}}}">{{#str}} readcoursepage, local_confluencebridge {{/str}}</a>
+                        <a class="btn btn-secondary" href="{{{rooturl}}}" target="_blank" rel="noopener noreferrer">{{#str}} openinconfluence, local_confluencebridge {{/str}}</a>
+                    </p>
+                {{/hasroot}}
+            </div>
+        </div>
+        {{#haspages}}
+            <h4 class="h5">{{#str}} linkedpages, local_confluencebridge {{/str}}</h4>
+            <ul>
+                {{#pages}}
+                    <li><a href="{{{viewurl}}}">{{{title}}}</a>
+                        <a href="{{{externalurl}}}" target="_blank" rel="noopener noreferrer" class="small ms-2">{{#str}} openinconfluence, local_confluencebridge {{/str}}</a></li>
+                {{/pages}}
+            </ul>
+        {{/haspages}}
+    {{/haslink}}
+    {{^haslink}}
+        <div class="alert alert-info">{{#str}} notlinked, local_confluencebridge {{/str}}</div>
+    {{/haslink}}
+    {{#cansync}}
+        <p><a class="btn btn-outline-primary" href="{{{syncurl}}}">{{#str}} syncnow, local_confluencebridge {{/str}}</a></p>
+    {{/cansync}}
+    {{#canlink}}{{#haslink}}
+        <h4 class="h5 mt-4">{{#str}} linkanotherpage, local_confluencebridge {{/str}}</h4>
+        {{{formhtml}}}
+    {{/haslink}}{{/canlink}}
+</div>

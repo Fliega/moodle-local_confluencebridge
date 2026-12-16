@@ -1,0 +1,30 @@
+# Troubleshooting
+
+Start with *Activity log*. Each message says what Moodle tried and which call failed.
+
+| You see | Likely cause | What to do |
+|---|---|---|
+| Test connection: 401 | Wrong e-mail or token, or the token expired | Create a new token, paste it again |
+| Test connection: 403 | The account has no Confluence licence or no access | Invite it to Confluence |
+| Test connection: 404 | Address is wrong, or has `/wiki` in it | Use `https://name.atlassian.net` |
+| OAuth: 401 with a cloud id | The service account hasn't been connected, or a scope is missing | Press the connect icon in OAuth 2 services again, check the scopes |
+| Creating the space fails with 403 | The account may not create spaces | Give it the *Create space* global permission |
+| "The space ... does not exist" | Shared or existing space mode and the key is wrong | Check the key, or switch to own space |
+| "The Confluence group ... does not exist yet" | The group hasn't been created | Create or provision it. The next sync picks it up |
+| "No matching Atlassian account" | Hidden e-mail, different address, field empty | See [identity mapping](identity-mapping.md) |
+| "A page with this title already exists" | The title is taken and Moodle didn't create it | Change the title template. Moodle will not overwrite it |
+| "That page is outside the spaces this course may use" | Link refused by scope guard | Add the space to the rule's extra spaces, or link a page in the course space |
+| Nothing happens after a change | Cron isn't running, or dry run is on | Run `php admin/cli/cron.php`, check Settings |
+| Students still have access after unenrolment | Groups mode: the Confluence group still has them | Fix membership in your identity provider |
+| Embedded page shows no images | Attachments aren't proxied | Known limit. Link to the page in Confluence |
+
+## Running one sync by hand
+
+```
+php admin/cli/scheduled_task.php --execute='\local_confluencebridge\task\sync_all'
+php admin/cli/adhoc_task.php --execute
+```
+
+## Still stuck
+
+Open an issue and include the Moodle version, the message from the log and the rule settings. Do not include tokens, cloud ids or account ids.

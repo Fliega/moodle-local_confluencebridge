@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" width="1200" height="470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#42526e"/></marker></defs>
+<rect width="1200" height="470" rx="16" fill="#f8fafc" stroke="#dfe1e6"/>
+<g font-size="15" fill="#172b4d">
+<rect x="30" y="40" width="290" height="390" rx="12" fill="#fff4e6" stroke="#f98012" stroke-width="2"/><text x="50" y="74" font-size="20" font-weight="700">Moodle</text>
+<text x="50" y="108">Courses, enrolments, roles</text><text x="50" y="134">Activities, announcements</text><text x="50" y="160">Category tree</text>
+<rect x="50" y="200" width="250" height="60" rx="8" fill="#fff" stroke="#f98012"/><text x="64" y="226" font-weight="700">Events</text><text x="64" y="246" font-size="13">course, enrolment, role changes</text>
+<rect x="50" y="280" width="250" height="60" rx="8" fill="#fff" stroke="#f98012"/><text x="64" y="306" font-weight="700">Cron</text><text x="64" y="326" font-size="13">nightly sync of every linked course</text>
+<rect x="50" y="360" width="250" height="52" rx="8" fill="#fff" stroke="#f98012"/><text x="64" y="383" font-weight="700">Course panel</text><text x="64" y="401" font-size="13">read and link pages in Moodle</text>
+
+<rect x="400" y="40" width="400" height="390" rx="12" fill="#e9f2ff" stroke="#0052cc" stroke-width="2"/><text x="420" y="74" font-size="20" font-weight="700">local_confluencebridge</text>
+<rect x="420" y="96" width="360" height="62" rx="8" fill="#fff" stroke="#4c9aff"/><text x="436" y="122" font-weight="700">1 · Rule matcher</text><text x="436" y="144" font-size="13">course rule › category rule › site rule</text>
+<rect x="420" y="170" width="360" height="62" rx="8" fill="#fff" stroke="#4c9aff"/><text x="436" y="196" font-weight="700">2 · Space + page</text><text x="436" y="218" font-size="13">own space, shared parent page or existing space</text>
+<rect x="420" y="244" width="360" height="62" rx="8" fill="#fff" stroke="#4c9aff"/><text x="436" y="270" font-weight="700">3 · Permission planner</text><text x="436" y="292" font-size="13">groups or users, only removes its own grants</text>
+<rect x="420" y="318" width="360" height="62" rx="8" fill="#fff" stroke="#4c9aff"/><text x="436" y="344" font-weight="700">4 · Scope guard</text><text x="436" y="366" font-size="13">own space + allowed spaces, nothing else</text>
+<text x="420" y="408" font-size="13" fill="#42526e">Dry run · activity log · encrypted secrets</text>
+
+<rect x="890" y="40" width="280" height="118" rx="12" fill="#e3fcef" stroke="#00875a" stroke-width="2"/><text x="910" y="72" font-size="18" font-weight="700">Confluence site A</text><text x="910" y="98" font-size="13">science-uni.atlassian.net</text><text x="910" y="120" font-size="13">API token</text>
+<rect x="890" y="176" width="280" height="118" rx="12" fill="#e3fcef" stroke="#00875a" stroke-width="2"/><text x="910" y="208" font-size="18" font-weight="700">Confluence site B</text><text x="910" y="234" font-size="13">bschool-uni.atlassian.net</text><text x="910" y="256" font-size="13">OAuth 2.0 (3LO)</text>
+<rect x="890" y="312" width="280" height="118" rx="12" fill="#e3fcef" stroke="#00875a" stroke-width="2" stroke-dasharray="6 5"/><text x="910" y="344" font-size="18" font-weight="700">Confluence site …</text><text x="910" y="370" font-size="13">as many tenants as you need</text><text x="910" y="392" font-size="13">one rule decides which</text>
+</g>
+<g stroke="#42526e" stroke-width="2.5" fill="none" marker-end="url(#a)"><path d="M300 230 L398 230"/><path d="M300 310 L398 310"/><path d="M800 100 L888 100"/><path d="M800 235 L888 235"/><path d="M800 370 L888 370" stroke-dasharray="6 5"/></g>
+</svg>

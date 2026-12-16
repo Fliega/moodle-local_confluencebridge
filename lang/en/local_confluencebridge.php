@@ -1,0 +1,175 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Strings for component 'local_confluencebridge', language 'en'.
+ *
+ * @package    local_confluencebridge
+ * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+defined('MOODLE_INTERNAL') || die();
+
+$string['accountemail'] = 'Atlassian account e-mail';
+$string['addrule'] = 'Add rule';
+$string['addsite'] = 'Add Confluence site';
+$string['addsitefirst'] = 'Add a Confluence site first. Rules need a site to talk to.';
+$string['allowedspaces'] = 'Extra spaces courses may link to';
+$string['allowedspaces_help'] = 'Comma-separated space keys, for example `POLICY, HANDBOOK`. Teachers can link pages from the course\'s own space and from the spaces listed here, and from nowhere else. Leave empty to allow only the course\'s own space.';
+$string['apierror'] = 'Confluence API error: {$a}';
+$string['apitoken'] = 'API token';
+$string['apitoken_help'] = 'Create it at id.atlassian.com under Security, API tokens. The token acts as the account above, so use a dedicated service account. It is stored encrypted. Leave the field empty when editing to keep the stored token.';
+$string['auth_apitoken'] = 'E-mail and API token';
+$string['auth_oauth'] = 'OAuth 2.0 (3LO) through a Moodle OAuth 2 service';
+$string['authtype'] = 'Sign-in method';
+$string['authtype_help'] = '**E-mail and API token** is the quickest way to start. **OAuth 2.0** needs an app in the Atlassian developer console and an OAuth 2 service in Moodle, but tokens expire and can be revoked per app. See docs/connect-confluence.md.';
+$string['autocreate'] = 'Create automatically';
+$string['autocreate_help'] = 'When ticked, the space and page are created as soon as a course in scope is created. When not ticked, only courses that already have a link, or that a teacher syncs by hand, are handled.';
+$string['backtocourse'] = 'Back to the Confluence panel';
+$string['cloudid'] = 'Cloud ID';
+$string['cloudid_help'] = 'The id of the site, needed for OAuth. Open https://YOUR-SITE.atlassian.net/_edge/tenant_info in a browser and copy the cloudId value.';
+$string['confirmdeletesite'] = 'Delete the site "{$a}"? Courses already linked to it keep their Confluence content, but Moodle will stop updating it.';
+$string['connectaccount'] = 'Connect my Atlassian account';
+$string['connectaccount_intro'] = 'Connect your Atlassian account so that your access to Confluence spaces for your courses on {$a} matches your roles in Moodle.';
+$string['connected'] = 'Your Atlassian account is connected to {$a}.';
+$string['connectnow'] = 'Connect with Atlassian';
+$string['courseid'] = 'Course ID';
+$string['coursenav'] = 'Confluence';
+$string['deleted'] = 'Deleted.';
+$string['disconnect'] = 'Disconnect';
+$string['disconnected'] = 'Your Atlassian account was disconnected.';
+$string['dryrun'] = 'Dry run';
+$string['dryrun_desc'] = 'Read from Confluence but change nothing there. The activity log shows what would have happened. Switch this on when you try a new rule.';
+$string['editrule'] = 'Edit rule';
+$string['editsite'] = 'Edit Confluence site';
+$string['enabled'] = 'Enabled';
+$string['error_badurl'] = 'That does not look like a link to a Confluence page. Open the page in Confluence and copy the address from the browser bar. Short links (/wiki/x/...) are not supported.';
+$string['error_connectfailed'] = 'Atlassian did not tell us who you are. Try again, or ask your administrator to check the OAuth service.';
+$string['error_email'] = 'Enter the e-mail address of the Atlassian account that owns the API token.';
+$string['error_https'] = 'The site address must start with https:// and include the host name.';
+$string['error_identityfield'] = 'Choose one of the listed fields.';
+$string['error_nocourse'] = 'There is no course with this id.';
+$string['error_nolink'] = 'This course is not linked to Confluence yet. Ask someone with the right to sync it.';
+$string['error_nooauthsite'] = 'No Confluence site is set up for personal account connections.';
+$string['error_norole'] = 'There is no role with the short name "{$a}".';
+$string['error_otherhost'] = 'That page is on a different Confluence site. This course is linked to {$a}.';
+$string['error_outofscope'] = 'The space {$a} is outside what this course may link to. Ask an administrator to add it to the rule\'s extra spaces.';
+$string['error_pageid'] = 'A page id contains digits only.';
+$string['error_pagenotlinked'] = 'This page is not linked to the course.';
+$string['error_pagenotreadable'] = 'The page could not be read from Confluence: {$a}';
+$string['error_siteinuse'] = 'This site is still used by one or more rules. Delete or change those rules first.';
+$string['identity'] = 'Matching people to Atlassian accounts';
+$string['identity_profilefield'] = 'Profile field: {$a}';
+$string['identityfield'] = 'Identify people by';
+$string['identityfield_help'] = 'Which Moodle user field tells Confluence who a person is. Besides e-mail, username and ID number you can pick any custom profile field, for example a field called "Atlassian ID" or "Work e-mail" that your SSO or an import fills in.';
+$string['identitymode'] = 'The field contains';
+$string['identitymode_accountid'] = 'The Atlassian account id itself (most reliable)';
+$string['identitymode_email'] = 'An e-mail address (Confluence is asked who has it)';
+$string['identitymode_help'] = '**Account id**: the value is used as is, no lookup is made. This is the most reliable option and works even when Atlassian hides e-mail addresses. **E-mail**: Moodle asks Confluence for the account with that address; this only works when the address is visible to the connected account. If you pick username or ID number, the value must be an account id.';
+$string['issuer'] = 'OAuth 2 service';
+$string['laststatus'] = 'Last sync';
+$string['linkanotherpage'] = 'Link another Confluence page';
+$string['linkedpages'] = 'Linked pages';
+$string['linkedspace'] = 'Connected Confluence space';
+$string['linkmode'] = 'What to create';
+$string['linkmode_existing'] = 'Link to an existing space, publish nothing';
+$string['linkmode_help'] = '**Own space per course**: every course gets its own Confluence space. **Page in a shared space**: every course gets a page under a parent page in a space that already exists. **Existing space**: Moodle only manages permissions on a space you point it to.';
+$string['linkmode_ownspace'] = 'Own space per course';
+$string['linkmode_sharedspace'] = 'Page in a shared space';
+$string['linkpage'] = 'Link page';
+$string['loglifetime'] = 'Keep the log for (days)';
+$string['loglifetime_desc'] = 'Older rows in the activity log are deleted by a nightly task.';
+$string['message'] = 'Message';
+$string['nologs'] = 'Nothing logged yet.';
+$string['norules'] = 'No rules yet. Without a rule nothing happens.';
+$string['nosites'] = 'No Confluence sites yet.';
+$string['notlinked'] = 'This course is not connected to Confluence.';
+$string['oauthnotconnected'] = 'The OAuth 2 service for this site has no system account connected. An administrator has to connect it in Site administration, Server, OAuth 2 services.';
+$string['openinconfluence'] = 'Open in Confluence';
+$string['page_logs'] = 'Activity log';
+$string['page_rules'] = 'Rules';
+$string['page_sites'] = 'Confluence sites';
+$string['pagelinked'] = 'The page is linked.';
+$string['pagenotice'] = 'This page is written by Moodle and overwritten on every sync. To add your own material, create child pages below it.';
+$string['pagetitletemplate'] = 'Page title';
+$string['pageurl'] = 'Confluence page address';
+$string['pageurl_help'] = 'Open the page in Confluence and copy the full address from the browser bar, for example `https://acme.atlassian.net/wiki/spaces/ANALYSIS1/pages/12345/Exam+rules`.';
+$string['parentpageid'] = 'Parent page id';
+$string['permmode'] = 'Space permissions';
+$string['permmode_groups'] = 'Give Confluence groups access';
+$string['permmode_help'] = '**Off**: Moodle does not touch permissions. **Groups**: Moodle grants the levels in the role map to Confluence groups you manage (works well with SSO and SCIM). **Users**: Moodle grants levels to individual people it can match to an Atlassian account. Moodle only ever removes permissions it granted itself.';
+$string['permmode_none'] = 'Off, do not touch permissions';
+$string['permmode_users'] = 'Give individual users access';
+$string['pluginname'] = 'Confluence Bridge';
+$string['priority'] = 'Priority';
+$string['priority_help'] = 'If two rules are equally specific, the higher number wins.';
+$string['privacy:metadata:account'] = 'Maps a Moodle user to an Atlassian account.';
+$string['privacy:metadata:account:accountid'] = 'The Atlassian account id.';
+$string['privacy:metadata:account:source'] = 'How the match was made (oauth, email, profile field or manual).';
+$string['privacy:metadata:account:sourcehash'] = 'A fingerprint of the field value the match was made from.';
+$string['privacy:metadata:account:timecreated'] = 'When the mapping was stored.';
+$string['privacy:metadata:account:userid'] = 'The Moodle user id.';
+$string['privacy:metadata:confluence'] = 'To create pages and set permissions the plugin sends data to Confluence.';
+$string['privacy:metadata:confluence:accountid'] = 'The Atlassian account id, to grant space permissions.';
+$string['privacy:metadata:confluence:coursedata'] = 'Course name, summary, activity names and, if switched on, the number of participants.';
+$string['privacy:metadata:confluence:email'] = 'The e-mail address, to look up the Atlassian account.';
+$string['privacy:metadata:log'] = 'The activity log shown to administrators.';
+$string['privacy:metadata:log:message'] = 'What happened.';
+$string['privacy:metadata:log:timecreated'] = 'When it happened.';
+$string['privacy:metadata:log:userid'] = 'The user who caused it.';
+$string['privacy:metadata:page'] = 'Confluence pages that a teacher linked to a course.';
+$string['privacy:metadata:page:addedby'] = 'The user who linked the page.';
+$string['privacy:metadata:page:timecreated'] = 'When the page was linked.';
+$string['privacy:metadata:page:title'] = 'The page title.';
+$string['publish_activities'] = 'List the course activities';
+$string['publish_announcements'] = 'List the latest announcements';
+$string['publish_participants'] = 'Show the number of participants';
+$string['readcoursepage'] = 'Read the course page';
+$string['resolveemail'] = 'Look up accounts by e-mail';
+$string['resolveemail_desc'] = 'When the identity field holds an e-mail address, ask Confluence which account owns it. Atlassian only shows e-mail addresses that the owner or the organisation has made visible, so unmatched people are normal. Switch off if you only use groups, account ids or personal connections.';
+$string['rolemap'] = 'Role map';
+$string['rolemap_help'] = 'One line per role. **Users mode**: `role:level`, for example `editingteacher:edit` and `student:view`. **Groups mode**: `role:level:group`, for example `student:view:moodle-{shortname}-students`. Levels: view, comment, edit, admin. Placeholders in group names: {shortname}, {fullname}, {idnumber}, {id}, {category}. Lines starting with # are ignored.';
+$string['rule_permissions'] = 'Permissions';
+$string['rule_publish'] = 'What Moodle writes on the course page';
+$string['rule_space'] = 'Space and page';
+$string['rule_where'] = 'Where the rule applies';
+$string['rulename'] = 'Rule name';
+$string['rules_intro'] = 'A rule says what happens for a course: which Confluence site, which space or page, who gets which access. The most specific rule wins: a course rule beats a category rule, a deeper category beats a higher one, and the site-wide rule is the fallback.';
+$string['saved'] = 'Saved.';
+$string['scope'] = 'Applies to';
+$string['scope_category'] = 'Category (and below)';
+$string['scope_course'] = 'One course';
+$string['scope_help'] = 'Pick how far the rule reaches. If several rules match a course, the most specific one is used.';
+$string['scope_system'] = 'Whole site';
+$string['settings'] = 'Settings';
+$string['sharedspacekey'] = 'Space key';
+$string['site'] = 'Confluence site';
+$string['sitename'] = 'Name';
+$string['sites_intro'] = 'A site is one Confluence Cloud tenant. Add several if different parts of your organisation use different Confluence sites, then choose the site per rule.';
+$string['siteurl'] = 'Site address';
+$string['siteurl_help'] = 'For example `https://acme.atlassian.net`, without /wiki at the end.';
+$string['space'] = 'Space';
+$string['spacekeytemplate'] = 'Space key';
+$string['spacekeytemplate_help'] = 'Template for the key of the new space. Placeholders: {shortname}, {idnumber}, {id}, {category}. Letters and digits only, upper case, at most 25 characters. The course id is kept at the end when the key has to be shortened.';
+$string['spacenametemplate'] = 'Space name';
+$string['syncnow'] = 'Sync now';
+$string['syncqueued'] = 'Sync queued. It runs with the next cron run.';
+$string['task_cleanlog'] = 'Delete old Confluence Bridge log entries';
+$string['task_syncall'] = 'Sync courses with Confluence';
+$string['testconnection'] = 'Test connection';
+$string['testfailed'] = 'The connection failed: {$a}';
+$string['testok'] = 'Connection works.';

@@ -1,0 +1,82 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+namespace local_confluencebridge\local;
+
+/**
+ * Collects the Moodle facts that get published to Confluence.
+ *
+ * Only course-level information is read. No grades and no names of students.
+ *
+ * @package    local_confluencebridge
+ * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class course_data {
+    /**
+     * Gather the data for one course.
+     *
+     * @param \stdClass $course Course record.
+     * @param array $options Publish options (activities, participants, announcements).
+     * @return array
+     */
+    public static function collect(\stdClass $course, array $options): array {
+        global $DB, $CFG;
+        require_once($CFG->libdir . '/filelib.php');
+        $data = [
+            'fullname' => format_string($course->fullname, true, ['context' => \context_course::instance($course->id)]),
+            'shortname' => $course->shortname,
+            'summary' => trim(content_to_text($course->summary ?? '', (int) ($course->summaryformat ?? FORMAT_HTML))),
+            'courseurl' => (new \moodle_url('/course/view.php', ['id' => $course->id]))->out(false),
+            'notice' => get_string('pagenotice', 'local_confluencebridge'),
+        ];
+        if (!empty($options['participants'])) {
+            $context = \context_course::instance($course->id);
+            $data['participantcount'] = count_enrolled_users($context);
+        }
+        if (!empty($options['activities'])) {
+            $data['activities'] = [];
+            $modinfo = get_fast_modinfo($course);
+            foreach ($modinfo->get_cms() as $cm) {
+                if (!$cm->visible || $cm->deletioninprogress) {
+                    continue;
+                }
+                $data['activities'][] = [
+                    'section' => get_section_name($course, $cm->sectionnum),
+                    'name' => $cm->name,
+                    'type' => $cm->get_module_type_name(),
+                    'url' => $cm->url ? $cm->url->out(false) : '',
+                ];
+            }
+        }
+        if (!empty($options['announcements'])) {
+            $sql = "SELECT d.id, d.name, d.timemodified
+                      FROM {forum_discussions} d
+                      JOIN {forum} f ON f.id = d.forum
+                     WHERE f.course = :courseid AND f.type = 'news'
+                  ORDER BY d.timemodified DESC";
+            $data['announcements'] = [];
+            foreach ($DB->get_records_sql($sql, ['courseid' => $course->id], 0, 5) as $post) {
+                $data['announcements'][] = [
+                    'subject' => $post->name,
+                    'date' => userdate($post->timemodified, '%d %B %Y'),
+                    'url' => (new \moodle_url('/mod/forum/discuss.php', ['d' => $post->id]))->out(false),
+                ];
+            }
+        }
+        return $data;
+    }
+}

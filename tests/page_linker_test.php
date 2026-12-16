@@ -1,0 +1,163 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+namespace local_confluencebridge;
+
+use local_confluencebridge\local\page_linker;
+use local_confluencebridge\local\site_repository;
+
+/**
+ * Tests for linking extra pages, especially the scope checks.
+ *
+ * @package    local_confluencebridge
+ * @category   test
+ * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \local_confluencebridge\local\page_linker
+ */
+final class page_linker_test extends \advanced_testcase {
+    /** @var fake_transport Fake Confluence. */
+    private fake_transport $fake;
+    /** @var \stdClass Course. */
+    private \stdClass $course;
+
+    #[\Override]
+    protected function setUp(): void {
+        global $DB;
+        parent::setUp();
+        require_once(__DIR__ . '/fixtures/fake_transport.php');
+        $this->resetAfterTest();
+        $this->fake = new fake_transport();
+        site_repository::set_transport($this->fake);
+        $this->course = $this->getDataGenerator()->create_course();
+        $now = time();
+        $siteid = $DB->insert_record('local_confluencebridge_site', (object) [
+            'name' => 'Acme', 'siteurl' => 'https://acme.atlassian.net', 'authtype' => 'apitoken', 'email' => 'b@acme.test',
+            'secret' => '', 'cloudid' => '', 'issuerid' => null, 'enabled' => 1, 'timecreated' => $now, 'timemodified' => $now]);
+        $ruleid = $DB->insert_record('local_confluencebridge_rule', (object) [
+            'siteid' => $siteid, 'name' => 'r', 'scopetype' => 0, 'scopeid' => 0, 'enabled' => 1, 'priority' => 0,
+            'linkmode' => 'ownspace', 'autocreate' => 0, 'permmode' => 'none', 'allowedspaces' => 'POLICY',
+            'timecreated' => $now, 'timemodified' => $now]);
+        $DB->insert_record('local_confluencebridge_link', (object) [
+            'courseid' => $this->course->id, 'siteid' => $siteid, 'ruleid' => $ruleid, 'spaceid' => '10', 'spacekey' => 'OWN',
+            'lastsync' => 0, 'laststatus' => 'ok', 'timecreated' => $now, 'timemodified' => $now]);
+    }
+
+    #[\Override]
+    protected function tearDown(): void {
+        site_repository::set_transport(null);
+        parent::tearDown();
+    }
+
+    /**
+     * Run link() and return the error code, or '' on success.
+     *
+     * @param string $url URL to link.
+     * @return string
+     */
+    private function try_link(string $url): string {
+        $teacher = $this->getDataGenerator()->create_user();
+        try {
+            page_linker::link($this->course->id, $url, $teacher->id);
+        } catch (\moodle_exception $e) {
+            return $e->errorcode;
+        }
+        return '';
+    }
+
+    /**
+     * A page in the course's own space can be linked.
+     */
+    public function test_page_in_own_space(): void {
+        global $DB;
+        $this->fake->json('GET /wiki/api/v2/pages/777', ['id' => '777', 'title' => 'Exam rules', 'spaceId' => '10']);
+        $this->assertSame('', $this->try_link('https://acme.atlassian.net/wiki/spaces/OWN/pages/777/Exam+rules'));
+        $this->assertSame('Exam rules', $DB->get_field('local_confluencebridge_page', 'title', ['pageid' => '777']));
+    }
+
+    /**
+     * A page in an allowed extra space can be linked.
+     */
+    public function test_page_in_allowed_space(): void {
+        $this->fake
+            ->json('GET /wiki/api/v2/spaces?keys=POLICY', ['results' => [['id' => '20', 'key' => 'POLICY']]])
+            ->json('GET /wiki/api/v2/pages/888', ['id' => '888', 'title' => 'Policy', 'spaceId' => '20']);
+        $this->assertSame('', $this->try_link('https://acme.atlassian.net/wiki/spaces/POLICY/pages/888'));
+    }
+
+    /**
+     * A space nobody listed is refused before Confluence is even asked.
+     */
+    public function test_space_outside_scope_is_refused(): void {
+        $this->assertSame('error_outofscope', $this->try_link('https://acme.atlassian.net/wiki/spaces/HR/pages/1'));
+        $this->assertSame([], $this->fake->requests);
+    }
+
+    /**
+     * The URL cannot lie about the space: the page itself must live there.
+     */
+    public function test_url_cannot_smuggle_a_page_from_another_space(): void {
+        $this->fake->json('GET /wiki/api/v2/pages/999', ['id' => '999', 'title' => 'Secret', 'spaceId' => '77']);
+        $this->assertSame('error_outofscope', $this->try_link('https://acme.atlassian.net/wiki/spaces/OWN/pages/999'));
+    }
+
+    /**
+     * Another Confluence site is refused.
+     */
+    public function test_other_site_is_refused(): void {
+        $this->assertSame('error_otherhost', $this->try_link('https://evil.atlassian.net/wiki/spaces/OWN/pages/1'));
+    }
+
+    /**
+     * Garbage is refused with a helpful error.
+     */
+    public function test_bad_url(): void {
+        $this->assertSame('error_badurl', $this->try_link('not a url'));
+        $this->assertSame('error_badurl', $this->try_link('https://acme.atlassian.net/wiki/spaces/OWN/overview'));
+    }
+
+    /**
+     * Pages the service account cannot read give a readable error.
+     */
+    public function test_unreadable_page(): void {
+        $this->fake->on('GET /wiki/api/v2/pages/5', new http\response(404, '{}'));
+        $this->assertSame('error_pagenotreadable', $this->try_link('https://acme.atlassian.net/wiki/spaces/OWN/pages/5'));
+    }
+
+    /**
+     * Linking twice does not create a second row.
+     */
+    public function test_linking_twice_is_harmless(): void {
+        global $DB;
+        $this->fake->json('GET /wiki/api/v2/pages/777', ['id' => '777', 'title' => 'T', 'spaceId' => '10']);
+        $this->try_link('https://acme.atlassian.net/wiki/spaces/OWN/pages/777');
+        $this->try_link('https://acme.atlassian.net/wiki/spaces/OWN/pages/777');
+        $this->assertSame(1, $DB->count_records('local_confluencebridge_page'));
+    }
+
+    /**
+     * A course that was never linked cannot link pages.
+     */
+    public function test_unlinked_course(): void {
+        $other = $this->getDataGenerator()->create_course();
+        try {
+            page_linker::link($other->id, 'https://acme.atlassian.net/wiki/spaces/OWN/pages/1', 2);
+            $this->fail('expected exception');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_nolink', $e->errorcode);
+        }
+    }
+}

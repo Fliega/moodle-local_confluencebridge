@@ -1,0 +1,90 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+namespace local_confluencebridge;
+
+use core_privacy\local\request\approved_contextlist;
+use core_privacy\local\request\writer;
+use local_confluencebridge\privacy\provider;
+
+/**
+ * Privacy provider tests.
+ *
+ * @package    local_confluencebridge
+ * @category   test
+ * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \local_confluencebridge\privacy\provider
+ */
+final class privacy_provider_test extends \core_privacy\tests\provider_testcase {
+    /**
+     * Give a user an account mapping and a log row.
+     *
+     * @param \stdClass $user The user.
+     */
+    private function add_data(\stdClass $user): void {
+        global $DB;
+        $now = time();
+        $siteid = $DB->insert_record('local_confluencebridge_site', (object) [
+            'name' => 'A', 'siteurl' => 'https://a.atlassian.net', 'authtype' => 'apitoken', 'email' => 'x@y.test', 'secret' => '',
+            'cloudid' => '', 'issuerid' => null, 'enabled' => 1, 'timecreated' => $now, 'timemodified' => $now]);
+        $DB->insert_record('local_confluencebridge_account', (object) [
+            'userid' => $user->id, 'siteid' => $siteid, 'accountid' => 'acc-1', 'source' => 'oauth', 'timecreated' => $now]);
+        $DB->insert_record('local_confluencebridge_log', (object) [
+            'userid' => $user->id, 'action' => 'connect', 'status' => 'ok', 'message' => 'x', 'timecreated' => $now]);
+    }
+
+    /**
+     * Users with data get the system context, others get none.
+     */
+    public function test_contexts(): void {
+        $this->resetAfterTest();
+        $with = $this->getDataGenerator()->create_user();
+        $without = $this->getDataGenerator()->create_user();
+        $this->add_data($with);
+        $this->assertCount(1, provider::get_contexts_for_userid($with->id)->get_contextids());
+        $this->assertCount(0, provider::get_contexts_for_userid($without->id)->get_contextids());
+    }
+
+    /**
+     * Export contains the account mapping.
+     */
+    public function test_export(): void {
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+        $this->add_data($user);
+        $context = \context_system::instance();
+        provider::export_user_data(new approved_contextlist($user, 'local_confluencebridge', [$context->id]));
+        $data = writer::with_context($context)->get_data([get_string('pluginname', 'local_confluencebridge')]);
+        $this->assertSame('acc-1', $data->accounts[0]->accountid);
+    }
+
+    /**
+     * Deleting a user's data removes the mapping and the log rows, and leaves other users alone.
+     */
+    public function test_delete_for_user(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $a = $this->getDataGenerator()->create_user();
+        $b = $this->getDataGenerator()->create_user();
+        $this->add_data($a);
+        $this->add_data($b);
+        provider::delete_data_for_user(new approved_contextlist($a, 'local_confluencebridge',
+            [\context_system::instance()->id]));
+        $this->assertFalse($DB->record_exists('local_confluencebridge_account', ['userid' => $a->id]));
+        $this->assertTrue($DB->record_exists('local_confluencebridge_account', ['userid' => $b->id]));
+    }
+}

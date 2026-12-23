@@ -431,6 +431,9 @@ class sync_manager {
         $actual = $this->client->get_space_permissions($spacekey);
         $managed = array_map(fn($r) => (array) $r, $DB->get_records(grant_store::TABLE, [
             'linkid' => $link->id, 'timereleased' => 0]));
+        if (!$this->course->visible) {
+            $desired = $this->without_early_access($desired, $managed);
+        }
         $plan = permission_planner::plan($desired, $actual, $managed);
         if (!$this->dryrun) {
             // Several courses can need the same permission. It must stay until the last one gives it up.
@@ -483,6 +486,37 @@ class sync_manager {
         $prefix = $this->dryrun ? 'Dry run: would change' : 'Changed';
         $this->note("{$prefix} permissions: +{$added} / -{$removed}, {$plan['keep']} already fine"
             . ($failed ? ", {$failed} failed" : '') . '.', $this->dryrun ? logger::DRYRUN : logger::OK);
+    }
+
+    /**
+     * Leaves out new permissions for people who cannot open the hidden course in Moodle.
+     *
+     * What Moodle granted while the course was visible stays, so hiding a course for a while takes nothing away.
+     *
+     * @param array $desired Desired rows.
+     * @param array $managed Rows Moodle granted for this course earlier.
+     * @return array
+     */
+    private function without_early_access(array $desired, array $managed): array {
+        $granted = array_flip(array_map([permission_planner::class, 'key'], $managed));
+        $context = \context_course::instance($this->course->id);
+        $allowed = [];
+        $waiting = [];
+        foreach ($desired as $row) {
+            $userid = (int) ($row['userid'] ?? 0);
+            if (
+                isset($granted[permission_planner::key($row)])
+                    || ($userid && has_capability('moodle/course:viewhiddencourses', $context, $userid))
+            ) {
+                $allowed[] = $row;
+            } else {
+                $waiting[$row['subjecttype'] . ':' . $row['identifier']] = true;
+            }
+        }
+        if ($waiting) {
+            $this->note('The course is hidden, so ' . count($waiting) . ' user(s) or group(s) get access once it is visible.');
+        }
+        return $allowed;
     }
 
     /**

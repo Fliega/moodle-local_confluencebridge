@@ -53,6 +53,19 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
     }
 
     /**
+     * What goes to Confluence is declared: the lookup sends the name, not the e-mail address.
+     */
+    public function test_metadata(): void {
+        $items = provider::get_metadata(new \core_privacy\local\metadata\collection('local_confluencebridge'))->get_collection();
+        $external = array_values(array_filter($items, static fn($item) => $item->get_name() === 'confluence'));
+        $this->assertCount(1, $external);
+        $this->assertSame(['accountid', 'fullname', 'coursedata'], array_keys($external[0]->get_privacy_fields()));
+        foreach ($external[0]->get_privacy_fields() as $identifier) {
+            $this->assertTrue(get_string_manager()->string_exists($identifier, 'local_confluencebridge'));
+        }
+    }
+
+    /**
      * Users with data get the system context, others get none.
      */
     public function test_contexts(): void {

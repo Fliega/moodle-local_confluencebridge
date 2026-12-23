@@ -4,7 +4,7 @@
 # Repository-only files stay out of release archives.
 .github/ export-ignore
 .gitattributes export-ignore
-docs/ export-ignore
+docs/images/ export-ignore
 dev/ export-ignore
 .moodle-plugin-ci.yml export-ignore
 build_headers.py export-ignore
@@ -12,3 +12,8 @@ build_headers.py export-ignore
 # Helper scripts are not part of the plugin
 /dev export-ignore
 /build_headers.py export-ignore
+.gitignore export-ignore
+CODE_OF_CONDUCT.md export-ignore
+CONTRIBUTING.md export-ignore
+SECURITY.md export-ignore
+SUPPORT.md export-ignore

@@ -1,20 +1,22 @@
 # Design choices
 
-Four questions shaped this plugin before any code existed. They are written down here so you can see what was decided, what the alternatives were and where you can still steer.
+This page records the four decisions behind the plugin, the alternatives, and the options that remain configurable.
 
-## 1. Which Confluence?
+## 1. Supported Confluence products
 
 **Chosen: Confluence Cloud, several sites.**
 
-Each site (tenant) has its own address, its own credentials and its own users. The plugin stores them as separate *sites* and a rule points at one of them. This is what you want if an organisation runs more than one Atlassian site, or if different faculties pay for different ones.
+Each site (tenant) has its own address, its own credentials and its own users. The plugin stores them as separate
+*sites* and a rule points at one of them. This suits organisations that run more than one Atlassian site, for example
+one per faculty.
 
 | Option | Status |
 |---|---|
 | Cloud, several sites | Built |
-| Cloud, one site | Works, it is just a single entry in the list |
+| Cloud, one site | Supported, with a single entry in the list |
 | Data Center / Server | Not built. Different authentication (personal access tokens), different API paths. A site type could be added later. |
 
-## 2. Which automations?
+## 2. Automations
 
 **Chosen: all four.**
 
@@ -25,29 +27,36 @@ Each site (tenant) has its own address, its own credentials and its own users. T
 | Permission sync | Grants space permissions based on Moodle roles, by group or by person | Rule, "Permissions" |
 | Publish Moodle content | Writes description, activities, announcements, participant count to the course page | Rule, "What Moodle writes" |
 
-Not built yet, but the structure leaves room: labels from course categories, attachments, a course-end archive step, grade summaries (careful with privacy), comment mirroring.
+Not built, but possible within the current structure: labels from course categories, attachments, a course-end archive
+step, grade summaries (with privacy implications), comment mirroring.
 
 ## 3. Plugin shape
 
 **Chosen: one `local_` plugin.**
 
-A local plugin installs once, owns its tables and can be configured under the admin menu. The alternative was a suite: the local plugin plus a text filter (embed a page anywhere with a tag) and a block. That is more to install and more to keep working across Moodle versions. If people ask for the filter, it can come as a second small plugin that uses the same classes.
+A local plugin installs once, owns its tables and can be configured under the admin menu. The alternative was a suite:
+the local plugin plus a text filter (embed a page anywhere with a tag) and a block. A suite takes more effort to install
+and to maintain across Moodle versions. A filter could be added as a second plugin that uses the same classes.
 
 ## 4. How people are matched
 
-**Chosen: match by a field you pick, plus an optional personal connection.**
+**Chosen: matching by a configurable field, plus an optional personal connection.**
 
-Permissions go to Atlassian accounts, not to e-mail addresses, so Moodle needs each person's account id. There are three ways to get it:
+Permissions go to Atlassian accounts, not to e-mail addresses, so Moodle needs each person's account id. There are three
+ways to get it:
 
-1. The person connects their own Atlassian account (OAuth). Most reliable, needs the person to click once.
+1. The person connects their own Atlassian account (OAuth). Most reliable; each person has to do this once.
 2. A Moodle field holds the account id. Reliable, needs the id to get into Moodle (SSO claim, CSV import, API).
-3. A Moodle field holds an e-mail address and Moodle asks Confluence who owns it. Works only where Atlassian shows that address to the connected account.
+3. A Moodle field holds an e-mail address and Moodle searches Confluence for the account. This works only where
+   Atlassian shows that address to the connected account.
 
-The field can be e-mail, username, ID number, phone, institution, department, or any custom profile field. See [identity mapping](identity-mapping.md).
+The field can be e-mail, username, ID number, phone, institution, department, or any custom profile field. See [identity
+mapping](identity-mapping.md).
 
-Or skip people altogether and give access to Confluence groups that your identity provider already keeps in sync. For most universities that is the better design, and the plugin supports it.
+Alternatively, access can be given to Confluence groups that the identity provider keeps in sync. Then no matching of
+people is needed. This is the recommended option where such groups exist.
 
-## Every option, in one place
+## Configuration options
 
 | Where | Option | Values | Default |
 |---|---|---|---|

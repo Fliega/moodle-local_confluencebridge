@@ -1,4 +1,4 @@
-# Changes
+# Changelog
 
 ## 0.1.1 (alpha)
 Security release. Please update, and read the notes on the upgrade below.

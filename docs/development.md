@@ -18,35 +18,48 @@ dev/                helper scripts, not part of the plugin runtime
 
 ## Tests
 
-Most of the logic is plain PHP and testable without a database. A small runner executes those tests against stand-in Moodle classes, so you can try them without installing Moodle:
+Most of the logic is plain PHP and testable without a database. A small runner executes those tests against stand-in
+Moodle classes, so they run without a Moodle installation:
 
 ```
 php dev/run_pure_tests.php
 ```
 
-The tests that need Moodle (sync manager, page linker, observers, repository, privacy) extend `advanced_testcase`. Run them in a Moodle checkout:
+The tests that need Moodle (sync manager, page linker, observers, repository, privacy) extend `advanced_testcase`. Run
+them in a Moodle checkout:
 
 ```
 vendor/bin/phpunit --testsuite local_confluencebridge_testsuite
 ```
 
-`tests/fixtures/fake_transport.php` plays back canned Confluence responses and records every request, so tests can assert on what would have been sent.
+`tests/fixtures/fake_transport.php` plays back canned Confluence responses and records every request, so tests can
+assert on what would have been sent.
 
 ## CI
 
-`.github/workflows/ci.yml` runs [moodle-plugin-ci](https://moodlehq.github.io/moodle-plugin-ci/) on Moodle 4.5 to 5.3 with PostgreSQL and MariaDB: phplint, phpcs (no warnings allowed), phpdoc, validate, savepoints, mustache, grunt, phpunit. The `dev` directory is excluded from the code checks.
+`.github/workflows/ci.yml` runs [moodle-plugin-ci](https://moodlehq.github.io/moodle-plugin-ci/) on Moodle 4.5 to 5.3
+with PostgreSQL and MariaDB: phplint, phpcs (no warnings allowed), phpdoc, validate, savepoints, mustache, grunt and
+phpunit. phpmd runs as an advisory check. The `dev` directory is excluded from the code checks.
 
-## Soft spots to check first against a real site
+## Unverified parts
 
-1. **E-mail to account lookup** relies on `/wiki/rest/api/search/user` and only accepts an exact visible e-mail match.
-2. **Space permissions** use the v1 endpoint `/space/{key}/permission` with `subject` and `operation`. Whether OAuth 3LO tokens are allowed to call it with the scopes listed is unconfirmed.
+The automated tests use a simulated Confluence. The following parts have not been verified against a live Confluence
+site and should be checked first.
+
+1. **E-mail to account lookup** relies on `/wiki/rest/api/search/user`. It searches by full name and accepts only an
+   exact match with a visible e-mail address.
+2. **Space permissions** use the v1 endpoint `/space/{key}/permission` with `subject` and `operation`. Whether OAuth 3LO
+   tokens are allowed to call it with the scopes listed is unconfirmed.
 3. **Removing a permission** assumes each permission entry has its own id.
 4. **Group ids** are found through a name lookup. The permission subject needs the id.
-5. **OAuth endpoint parameters** (`audience`, `prompt`, scopes) were taken from Atlassian's documentation, not tried through Moodle's OAuth 2 service.
-6. **Role assignments** are read from the course context only. Roles assigned in a category aren't seen.
+5. **OAuth endpoint parameters** (`audience`, `prompt`, scopes) were taken from Atlassian's documentation, not tried
+   through Moodle's OAuth 2 service.
+6. **Role assignments** are read from the course context only. Roles assigned in a category are not seen.
 
-Reports from a real install, positive or negative, are the most useful contribution at the moment.
+Reports from real installations, positive or negative, are welcome.
 
 ## Adding a feature
 
-New logic goes in `classes/local` as a class with no database or HTTP in it, with a plain test. Wire it into `sync_manager` last. New strings go in `dev/gen_lang.py`, which sorts and writes the language file. After adding PHP files with the licence marker run `python3 build_headers.py`.
+New logic goes in `classes/local` as a class with no database or HTTP in it, with a plain test. Wire it into
+`sync_manager` last. New strings go in `dev/gen_lang.py`, which sorts and writes the language file. After adding PHP
+files with the licence marker run `python3 build_headers.py`.

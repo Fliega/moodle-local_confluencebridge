@@ -2,26 +2,26 @@
 
 Start with *Activity log*. Each message says what Moodle tried and which call failed.
 
-| You see | Likely cause | What to do |
+| Symptom or message | Likely cause | Solution |
 |---|---|---|
 | Test connection: 401 | Wrong e-mail or token, or the token expired | Create a new token, paste it again |
 | Test connection: 403 | The account has no Confluence licence or no access | Invite it to Confluence |
 | Test connection: 404 | Address is wrong, or has `/wiki` in it | Use `https://name.atlassian.net` |
-| OAuth: 401 with a cloud id | The service account hasn't been connected, or a scope is missing | Press the connect icon in OAuth 2 services again, check the scopes |
+| OAuth: 401 with a cloud id | The service account has not been connected, or a scope is missing | Press the connect icon in OAuth 2 services again, check the scopes |
 | Creating the space fails with 403 | The account may not create spaces | Give it the *Create space* global permission |
 | "The space ... does not exist" | Shared or existing space mode and the key is wrong | Check the key, or switch to own space |
 | "A space with the key ... already exists" | Own space per course, but the key belongs to a space Moodle did not create for this course | Change the space key template, for example to `M{id}`. To use that space on purpose, add a rule for the course with *Existing space* |
-| "The Confluence group ... does not exist yet" | The group hasn't been created | Create or provision it. The next sync picks it up |
-| "No matching Atlassian account" | Hidden e-mail, different address, field empty | See [identity mapping](identity-mapping.md) |
-| "A page with this title already exists" | The title is taken and Moodle didn't create it | Change the title template. Moodle will not overwrite it |
-| "That page is outside the spaces this course may use" | Link refused by scope guard | Add the space to the rule's extra spaces, or link a page in the course space |
+| "The Confluence group ... does not exist yet" | The group has not been created | Create or provision it. The next sync picks it up |
+| "... user(s) could not be matched to an Atlassian account" | Hidden e-mail, different address, field empty | See [identity mapping](identity-mapping.md) |
+| "A page titled ... already exists in the space" | The title is taken and Moodle did not create it | Change the title template. Moodle will not overwrite it |
+| "The space ... is outside what this course may link to" | Link refused by scope guard | Add the space to the rule's extra spaces, or link a page in the course space |
 | "This page is no longer in a space that this course may use" | The page was moved, or its space was taken off the rule's extra spaces | Add the space to the list again, or link another page |
 | "The course is hidden, so its page is not written" | Hidden courses are not published | Show the course and sync again |
 | The site form asks for the token again | The site address changed. A stored token is used only for its own address | Paste the token again |
 | "Could not remove permissions from the space" | Confluence could not be reached, or the account is no longer administrator there | Fix the cause. Moodle tries again every night |
-| Nothing happens after a change | Cron isn't running, or dry run is on | Run `php admin/cli/cron.php`, check Settings |
+| Nothing happens after a change | Cron is not running, or dry run is on | Run `php admin/cli/cron.php`, check Settings |
 | Students still have access after unenrolment | Groups mode: the Confluence group still has them | Fix membership in your identity provider |
-| Embedded page shows no images | Attachments aren't proxied | Known limit. Link to the page in Confluence |
+| Embedded page shows no images | Attachments are not proxied | Known limitation. Open the page in Confluence |
 
 ## Running one sync by hand
 
@@ -30,6 +30,7 @@ php admin/cli/scheduled_task.php --execute='\local_confluencebridge\task\sync_al
 php admin/cli/adhoc_task.php --execute
 ```
 
-## Still stuck
+## Getting help
 
-Open an issue and include the Moodle version, the message from the log and the rule settings. Do not include tokens, cloud ids or account ids.
+See [SUPPORT.md](../SUPPORT.md). In an issue, include the Moodle version, the message from the log and the rule
+settings. Do not include tokens, cloud ids or account ids.

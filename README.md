@@ -1,99 +1,203 @@
-<p align="center"><img src="docs/images/hero.svg" alt="Confluence Bridge" width="100%"></p>
-
 # Confluence Bridge for Moodle
 
-`local_confluencebridge` connects Moodle to one or more Confluence Cloud sites and keeps the two in step.
+A local plugin that connects Moodle to one or more Confluence Cloud sites. It links courses to Confluence spaces or
+pages and derives space permissions from Moodle roles.
 
-A course gets created in Moodle. A few minutes later it has a Confluence space (or a page in a shared space), with the course description and activity list on it, and with the right people allowed in. Teachers edit, students read, nobody has to open a ticket. When someone is unenrolled, their access goes away on the next sync.
+[![CI](https://github.com/Fliega/moodle-local_confluencebridge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Fliega/moodle-local_confluencebridge/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Fliega/moodle-local_confluencebridge?include_prereleases&label=release)](https://github.com/Fliega/moodle-local_confluencebridge/releases)
+![Moodle 4.5 to 5.3](https://img.shields.io/badge/Moodle-4.5%20to%205.3-f98012)
+[![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
+[Features](#features) · [Compatibility](#compatibility) · [Installation](#installation) ·
+[Documentation](#documentation) · [Changelog](CHANGELOG.md) · [Support](SUPPORT.md)
 
-Maintained by [@Fliega](https://github.com/Fliega). GPL v3 or later, like Moodle.
+![Mockup of the administration page with the list of connected Confluence sites](docs/images/mock-sites.png)
 
-![Moodle admin: the list of connected Confluence sites](docs/images/mock-sites.png)
+## Overview
 
-> The screenshots in this README are mockups drawn to show the screens. They are not captures from a running site. See [Status](#status) for what has and has not been run.
+Institutions that use Confluence next to Moodle usually create course spaces and maintain access to them by hand.
+Confluence Bridge does this from Moodle. A rule decides which Confluence site a course belongs to, whether it gets its
+own space or a page in a shared space, what Moodle writes there and who receives access. With the rule option *Create
+automatically*, new courses are connected without further action once they are visible.
 
-## What it does
+Moodle events, such as a new course, a changed enrolment or a role assignment, queue a sync of the affected course. A
+nightly task covers changes that were missed. Both run through Moodle cron. When an enrolment ends, the next sync
+removes the space permissions that Moodle gave to that person.
 
-**Several Confluence sites at once.** Each site is a separate tenant with its own login. Your science faculty can be on one Confluence and the business school on another. A rule decides which course goes where.
+> **Status:** This is an alpha release. Test it with a separate Confluence site before using it in production. Some
+> parts have not been verified against a live Confluence site, see [Known limitations](#known-limitations).
 
-**Rules, not switches.** You write a rule for the whole site, for a category, or for one course. The most specific rule wins, so Mathematics can behave differently from the rest of Science without touching the rest.
+## Features
 
-![Edit a rule: scope, space and role map](docs/images/mock-rule.png)
+### Sites and rules
 
-**Three ways to link a course.**
-Its own space (`SCI42`, created on demand; a space that already exists is never taken over), a page under a parent page in a space that already exists, or an existing space that Moodle only manages permissions on.
+- Several Confluence Cloud sites, each with its own credentials, account matching and permission records
+- Sign-in with an API token or with OAuth 2.0 (3LO) through a Moodle OAuth 2 service
+- Rules for the whole site, a category or one course; the most specific rule applies
+- Dry run mode that reads from Confluence but writes nothing
+- Activity log with the result of every sync and the reason for warnings and errors
 
-**Permissions that follow roles.** Map Moodle roles to four levels (view, comment, edit, admin) and give them either to Confluence groups or to individual people. Moodle only removes permissions it granted itself, and takes them back when a course or rule is deleted. The group your Confluence admins set up by hand stays exactly as it was.
+### Spaces and pages
 
-![The permission table of a space, with a human-set group left alone](docs/images/mock-permissions.png)
+- Own space per course, created by Moodle; a space that already exists is never taken over
+- Alternatively, a page under a parent page in a shared space, or an existing space in which Moodle manages only
+  permissions
+- Course page with the course description and, depending on the rule, the list of activities, the latest announcements
+  and the number of participants
+- Teachers can link further Confluence pages, limited to the course space and the spaces listed in the rule
 
-**Works with how you identify people.** Match by e-mail, username, ID number, or any custom profile field. If that field holds the Atlassian account id, no lookup is needed at all. See [identity mapping](docs/identity-mapping.md).
+### Permissions
 
-**Content from Moodle.** The course page lists activities, the latest announcements and optionally the number of participants. No grades, no student names.
+- Moodle roles map to four levels: view, comment, edit and admin
+- Access is granted to Confluence groups or to individual people
+- Moodle removes only permissions it granted itself, also when a course or a rule is deleted
+- People are matched by e-mail, username, ID number, another user field or a custom profile field, or by a personal
+  connection to their Atlassian account
 
-![The page Moodle writes into Confluence](docs/images/mock-confluence.png)
+## Screenshots
 
-**Linking more pages, inside a fence.** Teachers paste a Confluence URL and the page shows up in the course. They can only link pages from the course's own space and from spaces the rule lists. The plugin checks that the page really lives in that space, so a crafted URL doesn't get around it.
+The images are mockups drawn to show the screens. They are not captures of a running site.
 
-![The Confluence panel of a course](docs/images/mock-course.png)
+**Rule with scope, space and role map**
 
-**Nothing happens in the dark.** There is a dry run mode that reads but never writes, and an activity log that says what changed or why it didn't.
+![Mockup of the rule form with scope, space and role map](docs/images/mock-rule.png)
 
-![Activity log with warnings and an error explained in plain words](docs/images/mock-logs.png)
+**Permissions of a space, including a group that was set by hand and is left unchanged**
 
-## How it fits together
+![Mockup of the permission table of a Confluence space with a manually added group](docs/images/mock-permissions.png)
 
-![Architecture](docs/images/architecture.svg)
+**Course page written by Moodle**
 
-Moodle events (course created, enrolment changed, role assigned) queue a sync for the affected course. A nightly task catches anything that was missed. A sync does at most four things: make sure the space exists, write the course page, set the permissions, log what happened. Each of those can be switched off per rule.
+![Mockup of the page that Moodle writes into Confluence](docs/images/mock-confluence.png)
 
-## How this was set up
+**Confluence panel of a course**
 
-Before the code was written, four decisions were made. They explain why the plugin looks the way it does, and what you can still change. The full list of options is in [docs/design-choices.md](docs/design-choices.md).
+![Mockup of the Confluence panel in a Moodle course](docs/images/mock-course.png)
 
-| Question | Chosen | Other options |
-|---|---|---|
-| Which Confluence? | Cloud, several sites | Single Cloud site; Data Center (not built) |
-| Which automations? | Course to space/page, embed and link pages, permission sync, publish Moodle content | Roadmap: comments, labels, attachments, grade summaries |
-| Plugin shape? | One `local_` plugin | A suite with a filter and a block (not built) |
-| Who is who? | Match by field, optional personal OAuth connection | Email only (still possible, it is one setting) |
+**Activity log**
 
-## Install in five steps
+![Mockup of the activity log with warnings and an error](docs/images/mock-logs.png)
 
-1. Copy the plugin to `local/confluencebridge` in your Moodle and run the upgrade (Site administration, Notifications).
-2. Create a service account in Atlassian and an API token. [Step by step](docs/connect-confluence.md).
-3. Add the site under *Site administration, Plugins, Local plugins, Confluence Bridge, Confluence sites* and press Test connection.
-4. Add one rule. Start with a rule for a single test course and switch on **Dry run** in the settings.
-5. Open the course, press Sync now, run cron, read the activity log. If it says what you expected, switch dry run off.
+## Architecture
 
-[Getting started](docs/getting-started.md) has the same in more detail.
+![Diagram of Moodle events and tasks, the sync, and the Confluence sites](docs/images/architecture.svg)
+
+A sync has up to four steps: make sure the space exists, write the course page, set the permissions and record the
+result in the activity log. Publishing and permissions are switched on or off in each rule. The reasons for this design
+and the alternatives are described in [Design choices](docs/design-choices.md).
+
+## Compatibility
+
+| | |
+| --- | --- |
+| Component | `local_confluencebridge` |
+| Install path | `local/confluencebridge` |
+| Moodle | 4.5 LTS to 5.3 LTS |
+| PHP | 8.1 or later, as required by the Moodle release |
+| Databases | PostgreSQL and MariaDB (tested) |
+| Release | 0.1.1 (alpha) |
+| Dependencies | A Confluence Cloud site and an Atlassian account for Moodle. No other plugins. |
+
+## Installation
+
+1. Download the ZIP file from the [releases page](https://github.com/Fliega/moodle-local_confluencebridge/releases) and
+   upload it under *Site administration > Plugins > Install plugins*. Alternatively, copy the plugin to
+   `local/confluencebridge` (`public/local/confluencebridge` in Moodle 5.1 and later).
+2. Open *Site administration > Notifications* and complete the installation. Moodle cron must be running.
+3. Create a service account in Atlassian and an API token, see [Connecting Confluence](docs/connect-confluence.md).
+4. Add the site under *Site administration > Plugins > Local plugins > Confluence Bridge > Confluence sites* and select
+   *Test connection*.
+
+## Quick start
+
+1. Switch on *Dry run* in the settings.
+2. Add a rule for a single test course.
+3. Open *Confluence* in the course menu, select *Sync now* and run cron.
+4. Check the activity log. If it shows the expected actions, switch off dry run and sync again.
+
+[Getting started](docs/getting-started.md) describes these steps in detail.
+
+## Configuration
+
+*Site administration > Plugins > Local plugins > Confluence Bridge > Settings*
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| Dry run | Off | Read from Confluence without changing anything; the log shows the planned actions |
+| Look up accounts by e-mail | On | Search Confluence for the account that belongs to an e-mail address |
+| Keep the log for (days) | 90 | Older log entries are deleted by a nightly task |
+
+The options of sites and rules, with their defaults, are listed in
+[Design choices](docs/design-choices.md#configuration-options).
 
 ## Documentation
 
-| | |
-|---|---|
-| [Getting started](docs/getting-started.md) | Installing and the first sync |
-| [Connect Confluence](docs/connect-confluence.md) | API token, OAuth, several tenants, groups |
-| [Permissions and scope](docs/permissions-and-scope.md) | What the levels mean, what is never touched |
+| Document | Content |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Installation and the first sync |
+| [Connecting Confluence](docs/connect-confluence.md) | API token, OAuth, several sites, groups |
+| [Permissions and scope](docs/permissions-and-scope.md) | Permission levels, end of access, what is never changed |
 | [Identity mapping](docs/identity-mapping.md) | E-mail, profile fields, account ids |
-| [Rules cookbook](docs/rules-cookbook.md) | Copy-and-adapt examples |
-| [Design choices](docs/design-choices.md) | The questions behind the plugin and every option |
-| [Troubleshooting](docs/troubleshooting.md) | The messages you will see and what to do |
-| [Development](docs/development.md) | Tests, CI, how the code is laid out |
+| [Rules cookbook](docs/rules-cookbook.md) | Example rules |
+| [Design choices](docs/design-choices.md) | Decisions, alternatives and all options |
+| [Troubleshooting](docs/troubleshooting.md) | Messages, causes and solutions |
+| [Development](docs/development.md) | Code layout, tests, unverified parts |
 
-## Status
+## Capabilities
 
-Version 0.1.1, alpha. Be straight with yourself about what that means.
+| Capability | Default roles | Purpose |
+| --- | --- | --- |
+| `local/confluencebridge:manage` | None (site administrators) | Manage sites, rules and the activity log |
+| `local/confluencebridge:viewpages` | Student, teachers, manager | See the Confluence panel of a course and read linked pages |
+| `local/confluencebridge:linkpages` | Editing teacher, manager | Link further Confluence pages |
+| `local/confluencebridge:synccourse` | Editing teacher, manager | Start a sync of a course |
+| `local/confluencebridge:connectaccount` | Authenticated user | Connect one's own Atlassian account |
 
-The plain-PHP unit tests (65 checks covering levels, permission planning, rule matching, key generation, URL parsing, storage-format output, role maps, scope guard, identity helpers and the API client against a fake Confluence). All PHP files lint clean and no line is longer than 132 characters.
+## Security and privacy
 
-Need to be verified: Looking up an account by e-mail (Atlassian hides addresses by default, so account-id fields are the dependable way), removing individual space permissions, and OAuth through Moodle's OAuth 2 service. Run it against a test Confluence first. [docs/development.md](docs/development.md) lists the soft spots in full.
+- API tokens are stored with Moodle's encryption and are used only for the site address they were entered for.
+- Moodle reads Confluence pages with the service account. A user can therefore read a linked page in Moodle without
+  having access to it in Confluence. Only pages in the course space and in the spaces listed in the rule can be linked,
+  and this is checked again when a page is shown.
+- Course pages contain the course name and description, activity names, announcement subjects and, if selected, the
+  number of participants. Moodle adds no grades, names of students or e-mail addresses. Only activities and
+  announcements that everybody in the course can see are listed, and no page is written while a course is hidden.
+- When permissions are given to individual people, their Atlassian account ids are sent to Confluence. The lookup by
+  e-mail searches Confluence for the full name of the person and compares the visible e-mail addresses.
+- The Privacy API is implemented for account matches, linked pages, permissions given to a person and the activity log.
+- The plugin provides no web services.
 
-## Requirements
+## Known limitations
 
-Moodle 4.5 to 5.3, PHP 8.1 or newer, a Confluence Cloud site, an Atlassian account for Moodle to act as.
+- The following parts have not been verified against a live Confluence site: the lookup of accounts by e-mail, the
+  removal of individual space permissions, and OAuth through the Moodle OAuth 2 service.
+  [Development](docs/development.md#unverified-parts) has the complete list.
+- Atlassian hides e-mail addresses by default. Fields that hold the Atlassian account id are the reliable way to match
+  people.
+- Confluence Data Center and Server are not supported.
+- Moodle does not manage the membership of Confluence groups. When access is given to groups, the identity provider has
+  to remove people who leave a course.
+- Roles assigned in a category are not taken into account, only roles assigned in the course.
+- A manual sync of a hidden course creates the space and sets the permissions, but writes no page.
+- Attachments, such as images, are not shown in pages embedded in Moodle.
+- Links between courses and Confluence are not part of course backups.
+- Moodle never deletes a space or a page in Confluence.
 
-## Contributing and support
+## Roadmap
 
-Issues and pull requests are welcome at the repository. For anything involving credentials, never paste tokens in an issue. Copyright 2026 Fliega ([@Fliega](https://github.com/Fliega)), GPL v3 or later, see [LICENSE](LICENSE).
+- Mirroring of comments
+- Labels from course categories
+- Attachments
+- Grade summaries
+
+## Support and contributing
+
+- Questions, bug reports and feature requests: [SUPPORT.md](SUPPORT.md)
+- Security problems: [SECURITY.md](SECURITY.md)
+- Development and pull requests: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Version history: [CHANGELOG.md](CHANGELOG.md)
+
+## License
+
+Copyright 2026 [Fliega](https://github.com/Fliega). Licensed under the [GNU General Public License v3 or later](LICENSE).
+Provided without warranty; use at your own risk.

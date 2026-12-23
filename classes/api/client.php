@@ -146,6 +146,16 @@ class client {
     }
 
     /**
+     * Get a space by its id.
+     *
+     * @param string $spaceid Space id.
+     * @return array
+     */
+    public function get_space(string $spaceid): array {
+        return $this->request('GET', '/wiki/api/v2/spaces/' . rawurlencode($spaceid));
+    }
+
+    /**
      * Create a global space.
      *
      * @param string $key Space key (letters and digits).
@@ -221,8 +231,13 @@ class client {
      * @param string $message Version message shown in page history.
      * @return array Page data.
      */
-    public function update_page(string $pageid, string $title, string $storagebody, int $currentversion,
-            string $message = ''): array {
+    public function update_page(
+        string $pageid,
+        string $title,
+        string $storagebody,
+        int $currentversion,
+        string $message = ''
+    ): array {
         return $this->request('PUT', '/wiki/api/v2/pages/' . rawurlencode($pageid), [], [
             'id' => $pageid,
             'status' => 'current',
@@ -276,8 +291,13 @@ class client {
      * @param string $target Target type, for example space.
      * @return array Raw answer.
      */
-    public function add_space_permission(string $spacekey, string $subjecttype, string $identifier, string $operation,
-            string $target): array {
+    public function add_space_permission(
+        string $spacekey,
+        string $subjecttype,
+        string $identifier,
+        string $operation,
+        string $target
+    ): array {
         return $this->request('POST', '/wiki/rest/api/space/' . rawurlencode($spacekey) . '/permission', [], [
             'subject' => ['type' => $subjecttype, 'identifier' => $identifier],
             'operation' => ['key' => $operation, 'target' => $target],

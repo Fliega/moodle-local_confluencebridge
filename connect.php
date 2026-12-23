@@ -70,8 +70,13 @@ $DB->insert_record('local_confluencebridge_account', (object) [
 \local_confluencebridge\local\logger::log('connect', 'ok', 'User connected an Atlassian account.', null, $siteid, $USER->id);
 
 echo $OUTPUT->header();
-echo $OUTPUT->notification(get_string('connected', 'local_confluencebridge', s($site->name)),
-    \core\output\notification::NOTIFY_SUCCESS);
-echo $OUTPUT->single_button(new moodle_url($url, ['disconnect' => 1, 'sesskey' => sesskey()]),
-    get_string('disconnect', 'local_confluencebridge'), 'post');
+echo $OUTPUT->notification(
+    get_string('connected', 'local_confluencebridge', s($site->name)),
+    \core\output\notification::NOTIFY_SUCCESS
+);
+echo $OUTPUT->single_button(
+    new moodle_url($url, ['disconnect' => 1, 'sesskey' => sesskey()]),
+    get_string('disconnect', 'local_confluencebridge'),
+    'post'
+);
 echo $OUTPUT->footer();

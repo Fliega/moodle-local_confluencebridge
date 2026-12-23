@@ -38,8 +38,10 @@ $table = new html_table();
 $table->head = [get_string('time'), get_string('status'), get_string('course'), get_string('action'),
     get_string('message', 'local_confluencebridge')];
 foreach ($rows as $row) {
-    $course = $row->courseid ? html_writer::link(new moodle_url('/local/confluencebridge/course.php', ['id' => $row->courseid]),
-        (string) $row->courseid) : '';
+    $course = $row->courseid ? html_writer::link(
+        new moodle_url('/local/confluencebridge/course.php', ['id' => $row->courseid]),
+        (string) $row->courseid
+    ) : '';
     $table->data[] = [userdate($row->timecreated), s($row->status), $course, s($row->action), s($row->message)];
 }
 

@@ -27,6 +27,7 @@ require_once($CFG->libdir . '/adminlib.php');
 
 use local_confluencebridge\api\api_exception;
 use local_confluencebridge\form\site_form;
+use local_confluencebridge\local\grant_store;
 use local_confluencebridge\local\site_repository;
 
 admin_externalpage_setup('local_confluencebridge_sites');
@@ -61,16 +62,26 @@ if ($action === 'delete' && $id) {
     $site = site_repository::get($id);
     if (optional_param('confirm', 0, PARAM_BOOL) && confirm_sesskey()) {
         if ($DB->record_exists('local_confluencebridge_rule', ['siteid' => $id])) {
-            redirect($url, get_string('error_siteinuse', 'local_confluencebridge'), 0,
-                \core\output\notification::NOTIFY_ERROR);
+            redirect(
+                $url,
+                get_string('error_siteinuse', 'local_confluencebridge'),
+                0,
+                \core\output\notification::NOTIFY_ERROR
+            );
         }
-        $DB->delete_records('local_confluencebridge_account', ['siteid' => $id]);
-        $DB->delete_records('local_confluencebridge_site', ['id' => $id]);
+        site_repository::delete($id);
         redirect($url, get_string('deleted', 'local_confluencebridge'), 0, \core\output\notification::NOTIFY_SUCCESS);
     }
+    $question = get_string('confirmdeletesite', 'local_confluencebridge', s($site->name));
+    if ($grants = $DB->count_records(grant_store::TABLE, ['siteid' => $id])) {
+        $question .= ' ' . get_string('confirmdeletesite_grants', 'local_confluencebridge', $grants);
+    }
     echo $output->header();
-    echo $output->confirm(get_string('confirmdeletesite', 'local_confluencebridge', s($site->name)),
-        new moodle_url($url, ['action' => 'delete', 'id' => $id, 'confirm' => 1, 'sesskey' => sesskey()]), $url);
+    echo $output->confirm(
+        $question,
+        new moodle_url($url, ['action' => 'delete', 'id' => $id, 'confirm' => 1, 'sesskey' => sesskey()]),
+        $url
+    );
     echo $output->footer();
     exit;
 }
@@ -79,8 +90,10 @@ $testresult = '';
 if ($action === 'test' && $id && confirm_sesskey()) {
     try {
         site_repository::client_for(site_repository::get($id))->ping();
-        $testresult = $output->notification(get_string('testok', 'local_confluencebridge'),
-            \core\output\notification::NOTIFY_SUCCESS);
+        $testresult = $output->notification(
+            get_string('testok', 'local_confluencebridge'),
+            \core\output\notification::NOTIFY_SUCCESS
+        );
     } catch (api_exception $e) {
         $testresult = $output->notification(get_string('testfailed', 'local_confluencebridge', $e->getMessage()) .
             ' ' . s($e->debuginfo ?? ''), \core\output\notification::NOTIFY_ERROR);
@@ -94,8 +107,10 @@ $table->head = [get_string('sitename', 'local_confluencebridge'), get_string('si
     get_string('authtype', 'local_confluencebridge'), get_string('enabled', 'local_confluencebridge'), ''];
 foreach ($DB->get_records('local_confluencebridge_site', null, 'name') as $site) {
     $actions = [
-        html_writer::link(new moodle_url($url, ['action' => 'test', 'id' => $site->id, 'sesskey' => sesskey()]),
-            get_string('testconnection', 'local_confluencebridge')),
+        html_writer::link(
+            new moodle_url($url, ['action' => 'test', 'id' => $site->id, 'sesskey' => sesskey()]),
+            get_string('testconnection', 'local_confluencebridge')
+        ),
         html_writer::link(new moodle_url($url, ['action' => 'edit', 'id' => $site->id]), get_string('edit')),
         html_writer::link(new moodle_url($url, ['action' => 'delete', 'id' => $site->id]), get_string('delete')),
     ];

@@ -38,6 +38,7 @@ final class client_test extends \basic_testcase {
      */
     public static function setUpBeforeClass(): void {
         require_once(__DIR__ . '/fixtures/fake_transport.php');
+        parent::setUpBeforeClass();
     }
 
     /**
@@ -137,8 +138,10 @@ final class client_test extends \basic_testcase {
                     'group' => ['results' => [['id' => 'g1', 'name' => 'staff']]]]],
         ]);
         $this->assertCount(3, $rows);
-        $this->assertSame(['id' => '11', 'subjecttype' => 'user', 'identifier' => 'a1', 'operation' => 'read', 'target' => 'space'],
-            $rows[0]);
+        $this->assertSame(
+            ['id' => '11', 'subjecttype' => 'user', 'identifier' => 'a1', 'operation' => 'read', 'target' => 'space'],
+            $rows[0]
+        );
         $this->assertSame('g1', $rows[2]['identifier']);
     }
 

@@ -1,6 +1,6 @@
 # Rules cookbook
 
-Examples to copy. The plugin keeps space keys to 25 characters of letters and digits, and when it has to shorten one it keeps the course id at the end so keys stay unique.
+Examples to copy. The plugin keeps space keys to 25 characters of letters and digits, and when it has to shorten one it keeps the course id at the end so keys stay unique. If a space with the key already exists, the course is not linked to it and the log says so. A course that has its space keeps it when it is renamed.
 
 Placeholders for keys, names and titles: `{shortname}`, `{fullname}`, `{idnumber}`, `{id}`, `{category}`.
 

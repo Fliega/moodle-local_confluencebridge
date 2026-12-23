@@ -18,6 +18,7 @@ namespace local_confluencebridge\form;
 
 use local_confluencebridge\api\connection;
 use local_confluencebridge\local\identity;
+use local_confluencebridge\local\site_repository;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -74,8 +75,12 @@ class site_form extends \moodleform {
         $mform->hideIf('cloudid', 'authtype', 'neq', connection::AUTH_OAUTH);
 
         $mform->addElement('header', 'h_identity', get_string('identity', 'local_confluencebridge'));
-        $mform->addElement('select', 'identityfield', get_string('identityfield', 'local_confluencebridge'),
-            identity::field_options());
+        $mform->addElement(
+            'select',
+            'identityfield',
+            get_string('identityfield', 'local_confluencebridge'),
+            identity::field_options()
+        );
         $mform->setDefault('identityfield', 'email');
         $mform->addHelpButton('identityfield', 'identityfield', 'local_confluencebridge');
         $mform->addElement('select', 'identitymode', get_string('identitymode', 'local_confluencebridge'), [
@@ -104,8 +109,9 @@ class site_form extends \moodleform {
             if (!validate_email($data['email'])) {
                 $errors['email'] = get_string('error_email', 'local_confluencebridge');
             }
-            if (empty($data['id']) && trim($data['secret']) === '') {
-                $errors['secret'] = get_string('required');
+            $id = (int) ($data['id'] ?? 0);
+            if (trim($data['secret']) === '' && site_repository::needs_secret($id, $data['siteurl'])) {
+                $errors['secret'] = $id ? get_string('error_newaddress', 'local_confluencebridge') : get_string('required');
             }
         } else {
             if (empty($data['issuerid'])) {

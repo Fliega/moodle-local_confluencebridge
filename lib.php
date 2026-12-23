@@ -22,8 +22,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Add a "Confluence" entry to the course navigation when the course is linked, or when the user may sync it.
  *
@@ -32,8 +30,11 @@ defined('MOODLE_INTERNAL') || die();
  * @param context_course $context The course context.
  * @return void
  */
-function local_confluencebridge_extend_navigation_course(navigation_node $navigation, stdClass $course,
-        context_course $context): void {
+function local_confluencebridge_extend_navigation_course(
+    navigation_node $navigation,
+    stdClass $course,
+    context_course $context
+): void {
     global $DB;
     if (!has_capability('local/confluencebridge:viewpages', $context)) {
         return;
@@ -62,8 +63,13 @@ function local_confluencebridge_extend_navigation_course(navigation_node $naviga
  * @param context_course $coursecontext Course context.
  * @return void
  */
-function local_confluencebridge_extend_navigation_user_settings(navigation_node $parentnode, stdClass $user,
-        context_user $context, stdClass $course, context_course $coursecontext): void {
+function local_confluencebridge_extend_navigation_user_settings(
+    navigation_node $parentnode,
+    stdClass $user,
+    context_user $context,
+    stdClass $course,
+    context_course $coursecontext
+): void {
     global $DB, $USER;
     if ($user->id != $USER->id || !has_capability('local/confluencebridge:connectaccount', context_system::instance())) {
         return;

@@ -44,8 +44,12 @@ class rule_form extends \moodleform {
         $mform->setType('name', PARAM_TEXT);
         $mform->addRule('name', null, 'required', null, 'client');
 
-        $mform->addElement('select', 'siteid', get_string('site', 'local_confluencebridge'),
-            $DB->get_records_menu('local_confluencebridge_site', null, 'name', 'id, name'));
+        $mform->addElement(
+            'select',
+            'siteid',
+            get_string('site', 'local_confluencebridge'),
+            $DB->get_records_menu('local_confluencebridge_site', null, 'name', 'id, name')
+        );
 
         $mform->addElement('select', 'scopetype', get_string('scope', 'local_confluencebridge'), [
             rule_matcher::SCOPE_SYSTEM => get_string('scope_system', 'local_confluencebridge'),
@@ -96,8 +100,12 @@ class rule_form extends \moodleform {
         $mform->setType('parentpageid', PARAM_RAW_TRIMMED);
         $mform->hideIf('parentpageid', 'linkmode', 'neq', 'sharedspace');
 
-        $mform->addElement('text', 'pagetitletemplate', get_string('pagetitletemplate', 'local_confluencebridge'),
-            ['size' => 40]);
+        $mform->addElement(
+            'text',
+            'pagetitletemplate',
+            get_string('pagetitletemplate', 'local_confluencebridge'),
+            ['size' => 40]
+        );
         $mform->setType('pagetitletemplate', PARAM_TEXT);
         $mform->setDefault('pagetitletemplate', '{fullname} ({shortname})');
         $mform->hideIf('pagetitletemplate', 'linkmode', 'eq', 'existing');

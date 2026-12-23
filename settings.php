@@ -25,8 +25,10 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($hassiteconfig) {
-    $ADMIN->add('localplugins', new admin_category('local_confluencebridge',
-        get_string('pluginname', 'local_confluencebridge')));
+    $ADMIN->add('localplugins', new admin_category(
+        'local_confluencebridge',
+        get_string('pluginname', 'local_confluencebridge')
+    ));
 
     $pages = [
         'sites' => 'sites.php',
@@ -42,14 +44,29 @@ if ($hassiteconfig) {
         ));
     }
 
-    $settings = new admin_settingpage('local_confluencebridge_settings',
-        get_string('settings', 'local_confluencebridge'), 'local/confluencebridge:manage');
-    $settings->add(new admin_setting_configcheckbox('local_confluencebridge/dryrun',
-        get_string('dryrun', 'local_confluencebridge'), get_string('dryrun_desc', 'local_confluencebridge'), 0));
-    $settings->add(new admin_setting_configcheckbox('local_confluencebridge/resolveemail',
-        get_string('resolveemail', 'local_confluencebridge'), get_string('resolveemail_desc', 'local_confluencebridge'), 1));
-    $settings->add(new admin_setting_configtext('local_confluencebridge/loglifetime',
-        get_string('loglifetime', 'local_confluencebridge'), get_string('loglifetime_desc', 'local_confluencebridge'),
-        90, PARAM_INT));
+    $settings = new admin_settingpage(
+        'local_confluencebridge_settings',
+        get_string('settings', 'local_confluencebridge'),
+        'local/confluencebridge:manage'
+    );
+    $settings->add(new admin_setting_configcheckbox(
+        'local_confluencebridge/dryrun',
+        get_string('dryrun', 'local_confluencebridge'),
+        get_string('dryrun_desc', 'local_confluencebridge'),
+        0
+    ));
+    $settings->add(new admin_setting_configcheckbox(
+        'local_confluencebridge/resolveemail',
+        get_string('resolveemail', 'local_confluencebridge'),
+        get_string('resolveemail_desc', 'local_confluencebridge'),
+        1
+    ));
+    $settings->add(new admin_setting_configtext(
+        'local_confluencebridge/loglifetime',
+        get_string('loglifetime', 'local_confluencebridge'),
+        get_string('loglifetime_desc', 'local_confluencebridge'),
+        90,
+        PARAM_INT
+    ));
     $ADMIN->add('local_confluencebridge', $settings);
 }

@@ -125,8 +125,10 @@ $table->head = [get_string('rulename', 'local_confluencebridge'), get_string('sc
 $sites = $DB->get_records_menu('local_confluencebridge_site', null, '', 'id, name');
 foreach ($DB->get_records('local_confluencebridge_rule', null, 'scopetype DESC, priority DESC, id') as $rule) {
     $actions = html_writer::link(new moodle_url($url, ['action' => 'edit', 'id' => $rule->id]), get_string('edit')) . ' | ' .
-        html_writer::link(new moodle_url($url, ['action' => 'delete', 'id' => $rule->id, 'sesskey' => sesskey()]),
-            get_string('delete'));
+        html_writer::link(
+            new moodle_url($url, ['action' => 'delete', 'id' => $rule->id, 'sesskey' => sesskey()]),
+            get_string('delete')
+        );
     $table->data[] = [s($rule->name), $scopelabel($rule), s($sites[$rule->siteid] ?? '?'),
         get_string('linkmode_' . $rule->linkmode, 'local_confluencebridge'),
         get_string('permmode_' . $rule->permmode, 'local_confluencebridge'),

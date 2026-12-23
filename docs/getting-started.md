@@ -72,8 +72,8 @@ Create those two groups in Confluence first (or have your identity provider crea
 
 ## 7. Go wide
 
-Change the rule's scope from one course to a category or the whole site, and tick **Create automatically** if new courses should get a space on their own. The nightly task and the Moodle events do the rest.
+Change the rule's scope from one course to a category or the whole site, and tick **Create automatically** if new courses should get a space on their own. Hidden courses get theirs once they are visible. The nightly task and the Moodle events do the rest.
 
 ## Undoing things
 
-Moodle never deletes a space or a page. If you delete the rule, the courses stay linked and the content stays in Confluence, but nothing is updated any more. If you want a space gone, delete it in Confluence.
+Moodle never deletes a space or a page. If you delete the rule, the courses stay linked and the content stays in Confluence, but nothing is updated any more. The next nightly sync takes back the permissions Moodle gave. If you want a space gone, delete it in Confluence.

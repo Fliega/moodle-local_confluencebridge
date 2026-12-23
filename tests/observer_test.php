@@ -63,6 +63,30 @@ final class observer_test extends \advanced_testcase {
     }
 
     /**
+     * Nothing is created for a hidden course.
+     */
+    public function test_hidden_course_with_autocreate_rule_is_ignored(): void {
+        $this->resetAfterTest();
+        $this->make_rule(1);
+        $this->getDataGenerator()->create_course(['visible' => 0]);
+        $this->assertSame(0, $this->queued());
+    }
+
+    /**
+     * A course that no rule covers any more is synced once more, to take back its permissions.
+     */
+    public function test_course_without_rule_gives_up_permissions(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $DB->insert_record('local_confluencebridge_grant', (object) [
+            'linkid' => 1, 'courseid' => $course->id, 'siteid' => 1, 'spacekey' => 'OLD', 'subjecttype' => 'user',
+            'identifier' => 'acc-1', 'operation' => 'read', 'target' => 'space', 'timecreated' => time()]);
+        $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $this->assertSame(1, $this->queued());
+    }
+
+    /**
      * Without auto-create a new course is left alone.
      */
     public function test_new_course_without_autocreate_is_ignored(): void {

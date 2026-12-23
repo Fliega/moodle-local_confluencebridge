@@ -57,7 +57,7 @@ Or skip people altogether and give access to Confluence groups that your identit
 | Rule | Applies to | whole site, category and below, one course | whole site |
 | Rule | What to create | own space, page in shared space, existing space | own space |
 | Rule | Space key | template with `{shortname}` `{idnumber}` `{id}` `{category}` | `M{id}` |
-| Rule | Create automatically | on, off | off |
+| Rule | Create automatically (visible courses) | on, off | off |
 | Rule | Extra spaces courses may link to | list of space keys | none |
 | Rule | Publish | activities, announcements, participant count | activities |
 | Rule | Space permissions | off, groups, users | off |

@@ -19,6 +19,9 @@ namespace local_confluencebridge;
 use local_confluencebridge\http\response;
 use local_confluencebridge\local\site_repository;
 use local_confluencebridge\local\sync_manager;
+use local_confluencebridge\task\revoke_access;
+use local_confluencebridge\task\sync_all;
+use local_confluencebridge\task\sync_course;
 
 /**
  * Tests for the sync manager. A fake Confluence plays the other side.
@@ -28,6 +31,9 @@ use local_confluencebridge\local\sync_manager;
  * @copyright  2026 Fliega <https://github.com/Fliega>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_confluencebridge\local\sync_manager
+ * @covers     \local_confluencebridge\local\grant_store
+ * @covers     \local_confluencebridge\task\revoke_access
+ * @covers     \local_confluencebridge\task\sync_all
  */
 final class sync_manager_test extends \advanced_testcase {
     /** @var fake_transport The fake Confluence. */
@@ -38,6 +44,12 @@ final class sync_manager_test extends \advanced_testcase {
     private array $permissions = [];
     /** @var bool Whether the space exists in the fake Confluence. */
     private bool $spaceexists = false;
+    /** @var array Spaces that are not Moodle's in the fake Confluence, key => id. */
+    private array $otherspaces = [];
+    /** @var int Status the fake Confluence answers with when a permission is removed. */
+    private int $removestatus = 204;
+    /** @var int Status the fake Confluence answers with when a page is updated. */
+    private int $updatestatus = 200;
 
     #[\Override]
     protected function setUp(): void {
@@ -94,13 +106,14 @@ final class sync_manager_test extends \advanced_testcase {
         $this->fake
             ->on('GET /wiki/api/v2/spaces?keys=', function (array $r) {
                 parse_str(parse_url($r['url'], PHP_URL_QUERY), $q);
-                $found = $this->spaceexists ? [['id' => '900', 'key' => $q['keys']]] : [];
+                $id = $this->otherspaces[$q['keys']] ?? ($this->spaceexists ? '900' : null);
+                $found = $id ? [['id' => $id, 'key' => $q['keys']]] : [];
                 return new response(200, json_encode(['results' => $found]));
             })
             ->on('POST /wiki/rest/api/space/', function (array $r) {
                 $body = json_decode($r['body'], true);
-                $this->permissions[] = ['id' => (string) (count($this->permissions) + 100), 'subject' => $body['subject'],
-                    'operation' => $body['operation']];
+                $this->permissions[] = ['id' => (string) (count($this->fake->requests) + 100), 'subject' => $body['subject'],
+                    'operation' => $body['operation'], 'space' => $this->space_in($r['url'])];
                 return new response(200, '{}');
             })
             ->on('POST /wiki/rest/api/space', function (array $r) {
@@ -110,12 +123,15 @@ final class sync_manager_test extends \advanced_testcase {
             })
             ->json('GET /wiki/api/v2/spaces/900/pages', ['results' => []])
             ->json('POST /wiki/api/v2/pages', ['id' => '1234'])
-            ->json('PUT /wiki/api/v2/pages/1234', ['id' => '1234'])
+            ->on('PUT /wiki/api/v2/pages/1234', fn() => new response($this->updatestatus, '{"id": "1234"}'))
             ->json('GET /wiki/api/v2/pages/1234', ['id' => '1234', 'version' => ['number' => 1]])
             ->json('GET /wiki/rest/api/group', ['results' => [['id' => 'g-students', 'name' => 'moodle-C1-students']]])
-            ->on('GET /wiki/rest/api/space/', function () {
+            ->on('GET /wiki/rest/api/space/', function (array $r) {
                 $out = [];
                 foreach ($this->permissions as $p) {
+                    if (isset($p['space']) && $p['space'] !== $this->space_in($r['url'])) {
+                        continue;
+                    }
                     $out[] = ['id' => $p['id'], 'operation' => ['operation' => $p['operation']['key'],
                         'targetType' => $p['operation']['target']],
                         'subjects' => [$p['subject']['type'] => ['results' => [$p['subject']['type'] === 'user' ?
@@ -124,10 +140,51 @@ final class sync_manager_test extends \advanced_testcase {
                 return new response(200, json_encode(['permissions' => $out]));
             })
             ->on('DELETE /wiki/rest/api/space/', function (array $r) {
+                if ($this->removestatus >= 400) {
+                    return new response($this->removestatus, '{}');
+                }
                 $id = basename(parse_url($r['url'], PHP_URL_PATH));
                 $this->permissions = array_values(array_filter($this->permissions, fn($p) => $p['id'] !== $id));
                 return new response(204, '');
             });
+    }
+
+    /**
+     * The space key in the address of a permission request.
+     *
+     * @param string $url Address.
+     * @return string
+     */
+    private function space_in(string $url): string {
+        return explode('/', parse_url($url, PHP_URL_PATH))[5];
+    }
+
+    /**
+     * Insert a rule that gives students access as individual users.
+     *
+     * @param array $overrides Column overrides.
+     * @return int Rule id.
+     */
+    private function make_users_rule(array $overrides = []): int {
+        return $this->make_rule($overrides + [
+            'permmode' => 'users',
+            'rolemap' => json_encode([['role' => 'student', 'level' => 'view', 'group' => '']]),
+        ]);
+    }
+
+    /**
+     * Create a user with an Atlassian account.
+     *
+     * @param string $accountid Account id.
+     * @return \stdClass
+     */
+    private function make_person(string $accountid): \stdClass {
+        global $DB;
+        $user = $this->getDataGenerator()->create_user();
+        $DB->insert_record('local_confluencebridge_account', (object) [
+            'userid' => $user->id, 'siteid' => $this->site->id, 'accountid' => $accountid, 'source' => 'manual',
+            'timecreated' => time()]);
+        return $user;
     }
 
     /**
@@ -348,7 +405,7 @@ final class sync_manager_test extends \advanced_testcase {
      * The plugin never overwrites a page it did not create.
      */
     public function test_existing_page_with_same_title_is_not_overwritten(): void {
-        $this->make_rule();
+        $this->make_rule(['linkmode' => 'sharedspace', 'sharedspacekey' => 'ALLCOURSES', 'parentpageid' => '4711']);
         // The first matching route wins, so this answer goes in before the usual script.
         $fake = new fake_transport();
         $fake->json('GET /wiki/api/v2/spaces/900/pages', ['results' => [['id' => '55']]]);
@@ -359,6 +416,7 @@ final class sync_manager_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         $result = sync_manager::run($course->id);
         $this->assertSame('error', $result['status']);
+        $this->assertStringContainsString('never overwrites pages', $result['messages'][0]);
         $this->assertCount(0, $fake->sent('POST', '/wiki/api/v2/pages'));
         $this->assertCount(0, $fake->sent('PUT'));
     }
@@ -391,5 +449,228 @@ final class sync_manager_test extends \advanced_testcase {
         $this->assertCount(0, $this->fake->sent('POST', '/wiki/rest/api/space'));
         $body = json_decode($this->fake->sent('POST', '/wiki/api/v2/pages')[0]['body'], true);
         $this->assertSame('4711', $body['parentId']);
+    }
+
+    /**
+     * A course whose name leads to the key of somebody else's space does not get that space.
+     */
+    public function test_existing_space_is_not_taken_over(): void {
+        global $DB;
+        $this->make_users_rule(['spacekeytemplate' => '{shortname}']);
+        $this->otherspaces = ['HR' => '77'];
+        $course = $this->getDataGenerator()->create_course(['shortname' => 'HR']);
+        $this->getDataGenerator()->enrol_user($this->make_person('acc-lena')->id, $course->id, 'student');
+        $result = sync_manager::run($course->id);
+        $this->assertSame('error', $result['status']);
+        $this->assertStringContainsString('HR already exists', $result['messages'][0]);
+        $this->assertFalse($DB->record_exists('local_confluencebridge_link', ['courseid' => $course->id]));
+        $this->assertSame([], $this->permissions);
+        $this->assertCount(0, $this->fake->sent('POST'));
+    }
+
+    /**
+     * A linked course keeps its space when its name changes.
+     */
+    public function test_renamed_course_keeps_its_space(): void {
+        global $DB;
+        $this->make_users_rule(['spacekeytemplate' => '{shortname}']);
+        $course = $this->getDataGenerator()->create_course(['shortname' => 'C1']);
+        $this->getDataGenerator()->enrol_user($this->make_person('acc-lena')->id, $course->id, 'student');
+        $this->assertSame('ok', sync_manager::run($course->id)['status']);
+
+        $this->otherspaces = ['HR' => '77'];
+        $DB->set_field('course', 'shortname', 'HR', ['id' => $course->id]);
+        $this->assertSame('ok', sync_manager::run($course->id)['status']);
+        $link = $DB->get_record('local_confluencebridge_link', ['courseid' => $course->id], '*', MUST_EXIST);
+        $this->assertSame('C1', $link->spacekey);
+        $this->assertSame('900', $link->spaceid);
+        $this->assertSame(['C1'], array_column($this->permissions, 'space'));
+    }
+
+    /**
+     * An administrator can connect an existing space with a rule. It does not become the course's own space by that.
+     */
+    public function test_existing_space_is_connected_by_rule(): void {
+        global $DB;
+        $ruleid = $this->make_rule(['linkmode' => 'existing', 'sharedspacekey' => 'HR', 'spacekeytemplate' => '{shortname}']);
+        $this->otherspaces = ['HR' => '77'];
+        $course = $this->getDataGenerator()->create_course(['shortname' => 'HR']);
+        $this->assertSame('ok', sync_manager::run($course->id)['status']);
+        $this->assertSame('HR', $DB->get_field('local_confluencebridge_link', 'spacekey', ['courseid' => $course->id]));
+
+        $DB->set_field('local_confluencebridge_rule', 'linkmode', 'ownspace', ['id' => $ruleid]);
+        $this->assertSame('error', sync_manager::run($course->id)['status']);
+    }
+
+    /**
+     * Ways in which a rule can stop giving access to a space.
+     *
+     * @return array
+     */
+    public static function rule_change_provider(): array {
+        return [
+            'permissions switched off' => [['permmode' => 'none']],
+            'rule switched off' => [['enabled' => 0]],
+            'another space' => [['linkmode' => 'existing', 'sharedspacekey' => 'OTHER']],
+        ];
+    }
+
+    /**
+     * Permissions Moodle gave are taken back when the rule no longer gives them.
+     *
+     * @dataProvider rule_change_provider
+     * @param array $change New values of the rule.
+     */
+    public function test_rule_change_takes_permissions_back(array $change): void {
+        global $DB;
+        $ruleid = $this->make_users_rule();
+        $course = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->enrol_user($this->make_person('acc-lena')->id, $course->id, 'student');
+        sync_manager::run($course->id);
+        $this->assertSame(['M' . $course->id], array_column($this->permissions, 'space'));
+
+        $this->otherspaces = ['OTHER' => '77'];
+        $DB->update_record('local_confluencebridge_rule', (object) (['id' => $ruleid] + $change));
+        sync_manager::run($course->id);
+        (new revoke_access())->execute();
+        $this->assertNotContains('M' . $course->id, array_column($this->permissions, 'space'));
+        $this->assertFalse($DB->record_exists('local_confluencebridge_grant', ['spacekey' => 'M' . $course->id]));
+    }
+
+    /**
+     * A dry run only says that permissions would be taken back.
+     */
+    public function test_dry_run_takes_nothing_back(): void {
+        global $DB;
+        $ruleid = $this->make_users_rule();
+        $course = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->enrol_user($this->make_person('acc-lena')->id, $course->id, 'student');
+        sync_manager::run($course->id);
+
+        set_config('dryrun', 1, 'local_confluencebridge');
+        $DB->delete_records('local_confluencebridge_rule', ['id' => $ruleid]);
+        $result = sync_manager::run($course->id);
+        $this->assertStringContainsString('would take back 1 permission(s)', implode(' ', $result['messages']));
+        (new revoke_access())->execute();
+        $this->assertCount(1, $this->permissions);
+        $this->assertSame(1, $DB->count_records('local_confluencebridge_grant', ['timereleased' => 0]));
+    }
+
+    /**
+     * Deleting a course takes its permissions back. They are not forgotten while Confluence fails.
+     */
+    public function test_deleted_course_takes_permissions_back(): void {
+        global $DB;
+        $this->make_users_rule();
+        $course = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->enrol_user($this->make_person('acc-lena')->id, $course->id, 'student');
+        $this->permissions[] = ['id' => '1', 'subject' => ['type' => 'group', 'identifier' => 'confluence-admins'],
+            'operation' => ['key' => 'administer', 'target' => 'space']];
+        sync_manager::run($course->id);
+        $this->assertCount(2, $this->permissions);
+
+        delete_course($course, false);
+        $this->assertCount(1, \core\task\manager::get_adhoc_tasks(revoke_access::class));
+        $this->removestatus = 500;
+        (new revoke_access())->execute();
+        $this->assertCount(2, $this->permissions);
+        $this->assertSame(1, $DB->count_records('local_confluencebridge_grant'));
+
+        $this->removestatus = 204;
+        (new revoke_access())->execute();
+        $this->assertCount(1, $this->permissions);
+        $this->assertSame('confluence-admins', $this->permissions[0]['subject']['identifier']);
+        $this->assertSame(0, $DB->count_records('local_confluencebridge_grant'));
+    }
+
+    /**
+     * A permission in a shared space stays until the last course that needs it gives it up.
+     */
+    public function test_permission_shared_by_courses(): void {
+        global $DB;
+        $this->make_users_rule(['linkmode' => 'existing', 'sharedspacekey' => 'ALLCOURSES']);
+        $this->spaceexists = true;
+        $user = $this->make_person('acc-lena');
+        $first = $this->getDataGenerator()->create_course();
+        $second = $this->getDataGenerator()->create_course();
+        foreach ([$first, $second] as $course) {
+            $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+            sync_manager::run($course->id);
+        }
+        $this->assertCount(1, $this->permissions);
+
+        $instance = $DB->get_record('enrol', ['courseid' => $first->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        enrol_get_plugin('manual')->unenrol_user($instance, $user->id);
+        sync_manager::run($first->id);
+        $this->assertCount(1, $this->permissions);
+
+        delete_course($second, false);
+        (new revoke_access())->execute();
+        $this->assertSame([], $this->permissions);
+    }
+
+    /**
+     * The nightly task includes hidden courses that are linked, but creates nothing for others.
+     */
+    public function test_access_ends_in_hidden_courses(): void {
+        global $DB;
+        $this->make_users_rule(['autocreate' => 1]);
+        $hidden = $this->getDataGenerator()->create_course(['visible' => 0]);
+        $linked = $this->getDataGenerator()->create_course(['visible' => 0]);
+        $user = $this->make_person('acc-lena');
+        $this->getDataGenerator()->enrol_user($user->id, $linked->id, 'student');
+        sync_manager::run($linked->id);
+        $this->assertCount(1, $this->permissions);
+        $this->assertCount(0, $this->fake->sent('POST', '/wiki/api/v2/pages'));
+
+        // The enrolment runs out, which triggers no event.
+        $DB->set_field('user_enrolments', 'timeend', time() - HOURSECS, ['userid' => $user->id]);
+        $this->expectOutputRegex('/queued 1 course sync/');
+        (new sync_all())->execute();
+        $courseids = [];
+        foreach (\core\task\manager::get_adhoc_tasks(sync_course::class) as $task) {
+            $courseids[] = (int) $task->get_custom_data()->courseid;
+        }
+        $this->assertContains((int) $linked->id, $courseids);
+        $this->assertNotContains((int) $hidden->id, $courseids);
+        sync_manager::run($linked->id);
+        $this->assertSame([], $this->permissions);
+    }
+
+    /**
+     * A problem with the page does not stop access from ending.
+     */
+    public function test_access_ends_when_the_page_fails(): void {
+        global $DB;
+        $this->make_users_rule();
+        $course = $this->getDataGenerator()->create_course();
+        $user = $this->make_person('acc-lena');
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        sync_manager::run($course->id);
+        $this->assertCount(1, $this->permissions);
+
+        $instance = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        enrol_get_plugin('manual')->unenrol_user($instance, $user->id);
+        $DB->set_field('course', 'fullname', 'New name', ['id' => $course->id]);
+        $this->updatestatus = 400;
+        $this->assertSame('error', sync_manager::run($course->id)['status']);
+        $this->assertSame([], $this->permissions);
+    }
+
+    /**
+     * Nobody gets access before the enrolment starts.
+     */
+    public function test_future_enrolment_gives_no_access(): void {
+        $this->make_users_rule();
+        $course = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->enrol_user(
+            $this->make_person('acc-lena')->id,
+            $course->id,
+            'student',
+            'manual',
+            time() + WEEKSECS
+        );
+        $this->assertSame('ok', sync_manager::run($course->id)['status']);
+        $this->assertSame([], $this->permissions);
     }
 }

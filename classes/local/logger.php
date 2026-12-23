@@ -44,8 +44,14 @@ class logger {
      * @param int|null $userid User who caused it.
      * @return void
      */
-    public static function log(string $action, string $status, string $message, ?int $courseid = null,
-            ?int $siteid = null, ?int $userid = null): void {
+    public static function log(
+        string $action,
+        string $status,
+        string $message,
+        ?int $courseid = null,
+        ?int $siteid = null,
+        ?int $userid = null
+    ): void {
         global $DB;
         $DB->insert_record('local_confluencebridge_log', (object) [
             'siteid' => $siteid,

@@ -1,5 +1,32 @@
 # Changes
 
+## 0.1.1 (alpha)
+Security release. Please update, and read the notes on the upgrade below.
+
+- Security: a course no longer takes over a Confluence space that already exists when its key matches the space key template. The sync stops
+  with an error instead. A linked course keeps its space when its name or ID number changes. To connect an existing space on purpose, add a
+  rule that links to it.
+- Security: Moodle takes back the space permissions it gave when a course is deleted, when a rule is deleted, switched off or no longer
+  gives permissions, and when a course moves to another space. What fails is tried again every night.
+- Security: people also lose access in hidden courses, and when the course page cannot be written.
+- Security: nobody gets access before their enrolment starts.
+- Security: announcements for a group, for later, that have ended or in a hidden or restricted forum are no longer published. The same goes
+  for activities that are restricted or not shown on the course page.
+- Security: no page is written while a course is hidden, and "Create automatically" waits until it is visible.
+- Security: a linked page is shown only while its space is one the course may use.
+- Security: a stored API token is used only for the address it was entered for. A new site address needs the token again.
+- Privacy: the export contains all rows of the activity log and all linked pages. Permissions given to a person are declared, exported and
+  taken back when the data is erased.
+- The capabilities have names on the permission pages.
+- The course panel escapes all text and addresses in the template, and the test runner in `dev` runs only on the command line.
+
+Notes on the upgrade:
+
+- Permissions recorded by 0.1.0 are completed with their course, site and space, so they can be taken back too.
+- 0.1.0 did not record which spaces it created. Check once on the *Confluence* page of your courses that each one is linked to the right
+  space, if your space key template uses `{shortname}` or `{idnumber}`.
+- 0.1.0 forgot the permissions of deleted courses, and of spaces a course had moved away from. Check those spaces in Confluence by hand.
+
 ## 0.1.0 (alpha)
 First public version.
 

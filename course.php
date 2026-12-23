@@ -73,24 +73,24 @@ $panel = ['haslink' => (bool) $link, 'cansync' => $cansync, 'canlink' => $canlin
 if ($link) {
     $site = site_repository::get((int) $link->siteid);
     $panel += [
-        'sitename' => s($site->name),
-        'spacekey' => s($link->spacekey),
+        'sitename' => $site->name,
+        'spacekey' => $link->spacekey,
         'spaceurl' => $site->siteurl . '/wiki/spaces/' . rawurlencode((string) $link->spacekey),
         'hasroot' => !empty($link->rootpageid),
         'rooturl' => $link->rooturl,
         'rootviewurl' => !empty($link->rootpageid) ? $pageurl($link->rootpageid) : '',
-        'laststatus' => s($link->laststatus),
+        'laststatus' => $link->laststatus,
         'lastsync' => $link->lastsync ? userdate($link->lastsync) : get_string('never'),
-        'lasterror' => $cansync ? s((string) $link->lasterror) : '',
+        'lasterror' => $cansync ? (string) $link->lasterror : '',
         'statusok' => $link->laststatus === 'ok',
         'statuserror' => $link->laststatus === 'error',
     ];
     $panel['pages'] = [];
     foreach ($DB->get_records('local_confluencebridge_page', ['linkid' => $link->id], 'title') as $page) {
         $panel['pages'][] = [
-            'title' => s($page->title),
+            'title' => $page->title,
             'viewurl' => $pageurl($page->pageid),
-            'externalurl' => s($page->url),
+            'externalurl' => $page->url,
         ];
     }
     $panel['haspages'] = !empty($panel['pages']);

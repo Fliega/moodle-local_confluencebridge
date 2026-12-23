@@ -16,6 +16,7 @@
 
 namespace local_confluencebridge\task;
 
+use local_confluencebridge\local\grant_store;
 use local_confluencebridge\local\rule_repository;
 
 /**
@@ -36,16 +37,26 @@ class sync_all extends \core\task\scheduled_task {
         global $DB;
         $linked = $DB->get_fieldset_select('local_confluencebridge_link', 'DISTINCT courseid', '1 = 1');
         $linked = array_flip($linked);
+        $granted = $DB->get_fieldset_select(grant_store::TABLE, 'DISTINCT courseid', 'timereleased = 0');
+        $granted = array_flip($granted);
         $queued = 0;
-        foreach ($DB->get_recordset('course', ['visible' => 1], 'id', 'id, category') as $course) {
+        // Hidden courses are included, because people can lose access there too.
+        $courses = $DB->get_recordset('course', null, 'id', 'id, category, visible');
+        foreach ($courses as $course) {
             if ($course->id == SITEID) {
                 continue;
             }
             $rule = rule_repository::for_course($course);
-            if ($rule && (isset($linked[$course->id]) || !empty($rule['autocreate']))) {
+            $needed = $rule ? isset($linked[$course->id]) || (!empty($rule['autocreate']) && $course->visible)
+                : isset($granted[$course->id]);
+            if ($needed) {
                 sync_course::queue((int) $course->id);
                 $queued++;
             }
+        }
+        $courses->close();
+        if (grant_store::has_released()) {
+            revoke_access::queue();
         }
         mtrace("local_confluencebridge: queued {$queued} course sync(s).");
     }

@@ -31,7 +31,7 @@ use local_confluencebridge\privacy\provider;
  */
 final class privacy_provider_test extends \core_privacy\tests\provider_testcase {
     /**
-     * Give a user an account mapping and a log row.
+     * Give a user an account mapping, a permission and two log rows.
      *
      * @param \stdClass $user The user.
      */
@@ -43,8 +43,13 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
             'cloudid' => '', 'issuerid' => null, 'enabled' => 1, 'timecreated' => $now, 'timemodified' => $now]);
         $DB->insert_record('local_confluencebridge_account', (object) [
             'userid' => $user->id, 'siteid' => $siteid, 'accountid' => 'acc-1', 'source' => 'oauth', 'timecreated' => $now]);
-        $DB->insert_record('local_confluencebridge_log', (object) [
-            'userid' => $user->id, 'action' => 'connect', 'status' => 'ok', 'message' => 'x', 'timecreated' => $now]);
+        $DB->insert_record('local_confluencebridge_grant', (object) [
+            'linkid' => 1, 'courseid' => 1, 'siteid' => $siteid, 'spacekey' => 'M1', 'userid' => $user->id,
+            'subjecttype' => 'user', 'identifier' => 'acc-1', 'operation' => 'read', 'target' => 'space', 'timecreated' => $now]);
+        foreach (['x', 'y'] as $message) {
+            $DB->insert_record('local_confluencebridge_log', (object) [
+                'userid' => $user->id, 'action' => 'sync', 'status' => 'ok', 'message' => $message, 'timecreated' => $now]);
+        }
     }
 
     /**
@@ -60,7 +65,7 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
     }
 
     /**
-     * Export contains the account mapping.
+     * Export contains the account mapping, the permissions and every log row.
      */
     public function test_export(): void {
         $this->resetAfterTest();
@@ -70,6 +75,8 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
         provider::export_user_data(new approved_contextlist($user, 'local_confluencebridge', [$context->id]));
         $data = writer::with_context($context)->get_data([get_string('pluginname', 'local_confluencebridge')]);
         $this->assertSame('acc-1', $data->accounts[0]->accountid);
+        $this->assertSame('M1', $data->permissions[0]->spacekey);
+        $this->assertSame(['x', 'y'], array_column($data->log, 'message'));
     }
 
     /**
@@ -82,9 +89,17 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
         $b = $this->getDataGenerator()->create_user();
         $this->add_data($a);
         $this->add_data($b);
-        provider::delete_data_for_user(new approved_contextlist($a, 'local_confluencebridge',
-            [\context_system::instance()->id]));
+        provider::delete_data_for_user(new approved_contextlist(
+            $a,
+            'local_confluencebridge',
+            [\context_system::instance()->id]
+        ));
         $this->assertFalse($DB->record_exists('local_confluencebridge_account', ['userid' => $a->id]));
         $this->assertTrue($DB->record_exists('local_confluencebridge_account', ['userid' => $b->id]));
+        // The permission is no longer tied to the person, and waits to be removed from Confluence.
+        $this->assertFalse($DB->record_exists('local_confluencebridge_grant', ['userid' => $a->id]));
+        $this->assertSame(1, $DB->count_records_select('local_confluencebridge_grant', 'timereleased > 0'));
+        $this->assertTrue($DB->record_exists('local_confluencebridge_grant', ['userid' => $b->id, 'timereleased' => 0]));
+        $this->assertCount(1, \core\task\manager::get_adhoc_tasks(\local_confluencebridge\task\revoke_access::class));
     }
 }

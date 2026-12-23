@@ -80,8 +80,14 @@ class page_linker {
             'timecreated' => time(),
         ];
         $record->id = $DB->insert_record('local_confluencebridge_page', $record);
-        logger::log('linkpage', logger::OK, "Linked page {$record->pageid} ({$record->title})", $courseid,
-            (int) $site->id, $userid);
+        logger::log(
+            'linkpage',
+            logger::OK,
+            "Linked page {$record->pageid} ({$record->title})",
+            $courseid,
+            (int) $site->id,
+            $userid
+        );
         return $record;
     }
 }

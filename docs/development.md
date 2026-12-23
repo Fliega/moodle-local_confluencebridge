@@ -34,7 +34,7 @@ vendor/bin/phpunit --testsuite local_confluencebridge_testsuite
 
 ## CI
 
-`.github/workflows/ci.yml` runs [moodle-plugin-ci](https://moodlehq.github.io/moodle-plugin-ci/) on Moodle 4.5, 5.0 and 5.1 with PostgreSQL and MariaDB: phplint, phpcs (no warnings allowed), phpdoc, validate, savepoints, mustache, grunt, phpunit. The `dev` directory is excluded from the code checks.
+`.github/workflows/ci.yml` runs [moodle-plugin-ci](https://moodlehq.github.io/moodle-plugin-ci/) on Moodle 4.5 to 5.3 with PostgreSQL and MariaDB: phplint, phpcs (no warnings allowed), phpdoc, validate, savepoints, mustache, grunt, phpunit. The `dev` directory is excluded from the code checks.
 
 ## Soft spots to check first against a real site
 

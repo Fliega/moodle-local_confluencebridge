@@ -51,7 +51,7 @@ class course_data {
             $data['activities'] = [];
             $modinfo = get_fast_modinfo($course);
             foreach ($modinfo->get_cms() as $cm) {
-                if (!$cm->visible || $cm->deletioninprogress) {
+                if (!self::is_public($cm)) {
                     continue;
                 }
                 $data['activities'][] = [
@@ -63,13 +63,19 @@ class course_data {
             }
         }
         if (!empty($options['announcements'])) {
+            $data['announcements'] = [];
+            $forums = array_filter(get_fast_modinfo($course)->get_instances_of('forum'), [self::class, 'is_public']);
+            // Without public forums nothing is found: no forum has the id 0.
+            [$insql, $params] = $DB->get_in_or_equal(array_keys($forums) ?: [0], SQL_PARAMS_NAMED);
+            // Only what everybody in the course can read now, not posts for a group or for later.
             $sql = "SELECT d.id, d.name, d.timemodified
                       FROM {forum_discussions} d
                       JOIN {forum} f ON f.id = d.forum
-                     WHERE f.course = :courseid AND f.type = 'news'
-                  ORDER BY d.timemodified DESC";
-            $data['announcements'] = [];
-            foreach ($DB->get_records_sql($sql, ['courseid' => $course->id], 0, 5) as $post) {
+                     WHERE f.id $insql AND f.type = 'news' AND d.groupid = -1
+                           AND d.timestart <= :started AND (d.timeend = 0 OR d.timeend > :now)
+                  ORDER BY d.timemodified DESC, d.id DESC";
+            $params += ['started' => time(), 'now' => time()];
+            foreach ($DB->get_records_sql($sql, $params, 0, 5) as $post) {
                 $data['announcements'][] = [
                     'subject' => $post->name,
                     'date' => userdate($post->timemodified, '%d %B %Y'),
@@ -78,5 +84,28 @@ class course_data {
             }
         }
         return $data;
+    }
+
+    /**
+     * Whether everybody in the course can see an activity on the course page.
+     *
+     * @param \cm_info $cm Activity.
+     * @return bool
+     */
+    private static function is_public(\cm_info $cm): bool {
+        global $CFG;
+        $section = $cm->get_section_info();
+        if (!$cm->visible || !$cm->visibleoncoursepage || $cm->deletioninprogress || !$section->visible) {
+            return false;
+        }
+        if (!empty($CFG->enableavailability) && ($cm->availability || $section->availability)) {
+            return false;
+        }
+        // A subsection is as public as the activity it belongs to.
+        if ($section->component === 'mod_subsection') {
+            $subsection = $cm->get_modinfo()->get_instances_of('subsection')[$section->itemid] ?? null;
+            return $subsection && self::is_public($subsection);
+        }
+        return true;
     }
 }

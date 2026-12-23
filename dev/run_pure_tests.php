@@ -4,6 +4,10 @@
 // It provides tiny stand-ins for basic_testcase and moodle_exception. Tests that need
 // a real Moodle (advanced_testcase) are skipped. Real runs: use PHPUnit inside Moodle.
 
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+
 define('MOODLE_INTERNAL', true);
 error_reporting(E_ALL);
 set_error_handler(function ($no, $str, $file, $line) {

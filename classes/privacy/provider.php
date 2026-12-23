@@ -22,20 +22,21 @@ use core_privacy\local\request\approved_userlist;
 use core_privacy\local\request\contextlist;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
+use local_confluencebridge\local\grant_store;
 
 /**
  * Privacy provider.
  *
- * Personal data lives in three tables, all stored in the system context, and flows to Confluence.
+ * Personal data lives in four tables, all stored in the system context, and flows to Confluence.
  *
  * @package    local_confluencebridge
  * @copyright  2026 Fliega <https://github.com/Fliega>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider implements
-        \core_privacy\local\metadata\provider,
-        \core_privacy\local\request\core_userlist_provider,
-        \core_privacy\local\request\plugin\provider {
+    \core_privacy\local\metadata\provider,
+    \core_privacy\local\request\core_userlist_provider,
+    \core_privacy\local\request\plugin\provider {
     #[\Override]
     public static function get_metadata(collection $collection): collection {
         $collection->add_database_table('local_confluencebridge_account', [
@@ -50,6 +51,15 @@ class provider implements
             'title' => 'privacy:metadata:page:title',
             'timecreated' => 'privacy:metadata:page:timecreated',
         ], 'privacy:metadata:page');
+        $collection->add_database_table(grant_store::TABLE, [
+            'userid' => 'privacy:metadata:grant:userid',
+            'identifier' => 'privacy:metadata:grant:identifier',
+            'spacekey' => 'privacy:metadata:grant:spacekey',
+            'operation' => 'privacy:metadata:grant:operation',
+            'target' => 'privacy:metadata:grant:target',
+            'timecreated' => 'privacy:metadata:grant:timecreated',
+            'timereleased' => 'privacy:metadata:grant:timereleased',
+        ], 'privacy:metadata:grant');
         $collection->add_database_table('local_confluencebridge_log', [
             'userid' => 'privacy:metadata:log:userid',
             'message' => 'privacy:metadata:log:message',
@@ -69,6 +79,7 @@ class provider implements
         $contextlist = new contextlist();
         $has = $DB->record_exists('local_confluencebridge_account', ['userid' => $userid])
             || $DB->record_exists('local_confluencebridge_page', ['addedby' => $userid])
+            || $DB->record_exists(grant_store::TABLE, ['userid' => $userid])
             || $DB->record_exists('local_confluencebridge_log', ['userid' => $userid]);
         if ($has) {
             $contextlist->add_system_context();
@@ -84,6 +95,7 @@ class provider implements
         }
         $userlist->add_from_sql('userid', 'SELECT userid FROM {local_confluencebridge_account}', []);
         $userlist->add_from_sql('addedby', 'SELECT addedby FROM {local_confluencebridge_page}', []);
+        $userlist->add_from_sql('userid', 'SELECT userid FROM {local_confluencebridge_grant} WHERE userid > 0', []);
         $userlist->add_from_sql('userid', 'SELECT userid FROM {local_confluencebridge_log} WHERE userid IS NOT NULL', []);
     }
 
@@ -96,12 +108,30 @@ class provider implements
             return;
         }
         $data = [
-            'accounts' => array_values($DB->get_records('local_confluencebridge_account', ['userid' => $userid], '',
-                'siteid, accountid, source, timecreated')),
-            'linkedpages' => array_values($DB->get_records('local_confluencebridge_page', ['addedby' => $userid], '',
-                'pageid, title, timecreated')),
-            'log' => array_values($DB->get_records('local_confluencebridge_log', ['userid' => $userid], '',
-                'action, status, message, timecreated')),
+            'accounts' => array_values($DB->get_records(
+                'local_confluencebridge_account',
+                ['userid' => $userid],
+                'id',
+                'id, siteid, accountid, source, timecreated'
+            )),
+            'linkedpages' => array_values($DB->get_records(
+                'local_confluencebridge_page',
+                ['addedby' => $userid],
+                'id',
+                'id, pageid, title, timecreated'
+            )),
+            'permissions' => array_values($DB->get_records(
+                grant_store::TABLE,
+                ['userid' => $userid],
+                'id',
+                'id, siteid, spacekey, identifier, operation, target, timecreated, timereleased'
+            )),
+            'log' => array_values($DB->get_records(
+                'local_confluencebridge_log',
+                ['userid' => $userid],
+                'id',
+                'id, action, status, message, timecreated'
+            )),
         ];
         writer::with_context($context)->export_data([get_string('pluginname', 'local_confluencebridge')], (object) $data);
     }
@@ -112,6 +142,8 @@ class provider implements
         if ($context instanceof \context_system) {
             $DB->delete_records('local_confluencebridge_account');
             $DB->delete_records('local_confluencebridge_log');
+            $DB->set_field('local_confluencebridge_page', 'addedby', 0);
+            grant_store::release_users(null);
         }
     }
 
@@ -122,6 +154,7 @@ class provider implements
         $DB->delete_records('local_confluencebridge_account', ['userid' => $userid]);
         $DB->delete_records('local_confluencebridge_log', ['userid' => $userid]);
         $DB->set_field('local_confluencebridge_page', 'addedby', 0, ['addedby' => $userid]);
+        grant_store::release_users([(int) $userid]);
     }
 
     #[\Override]
@@ -134,5 +167,6 @@ class provider implements
         $DB->delete_records_select('local_confluencebridge_account', "userid $insql", $params);
         $DB->delete_records_select('local_confluencebridge_log', "userid $insql", $params);
         $DB->set_field_select('local_confluencebridge_page', 'addedby', 0, "addedby $insql", $params);
+        grant_store::release_users($userlist->get_userids());
     }
 }

@@ -77,15 +77,26 @@ class sync_manager {
         }
         $rule = rule_repository::for_course($course);
         if (!$rule) {
-            return ['status' => 'skipped', 'messages' => ['No rule applies to this course.']];
+            $messages = ['No rule applies to this course.'];
+            $dryrun = (bool) get_config('local_confluencebridge', 'dryrun');
+            if ($message = self::take_back($dryrun, $courseid)) {
+                $messages[] = $message;
+                logger::log('sync', $dryrun ? logger::DRYRUN : logger::OK, implode(' | ', $messages), $courseid, null, $userid);
+            }
+            return ['status' => 'skipped', 'messages' => $messages];
         }
         $site = site_repository::get((int) $rule['siteid']);
         if (!$site->enabled) {
             return ['status' => 'skipped', 'messages' => ['The site "' . $site->name . '" is switched off.']];
         }
         try {
-            $manager = new self(site_repository::client_for($site), $site, $rule, $course,
-                (bool) get_config('local_confluencebridge', 'dryrun'));
+            $manager = new self(
+                site_repository::client_for($site),
+                $site,
+                $rule,
+                $course,
+                (bool) get_config('local_confluencebridge', 'dryrun')
+            );
             return $manager->execute($userid);
         } catch (\Throwable $e) {
             $message = $e instanceof api_exception ? $e->getMessage() . ' ' . ($e->debuginfo ?? '') : $e->getMessage();
@@ -104,19 +115,62 @@ class sync_manager {
      */
     public function execute(?int $userid = null): array {
         $vars = $this->vars();
+        $managed = ($this->rule['permmode'] ?? 'none') !== 'none';
+        // First of all, so that it also happens when something below fails.
+        if (!$managed) {
+            $this->note_taken_back(null);
+        } else if (!$this->dryrun) {
+            $this->note_taken_back((int) $this->site->id);
+        }
         $space = $this->ensure_space($vars);
         if ($space === null) {
             return $this->finish($userid);
         }
         $spacekey = (string) $space['key'];
         $link = $this->upsert_link($spacekey, (string) $space['id']);
-        $this->publish_page($link, $space, $vars);
-        $link = $this->link();
-        if (($this->rule['permmode'] ?? 'none') !== 'none') {
-            $this->sync_permissions($link, $spacekey, $vars);
+        try {
+            $this->publish_page($link, $space, $vars);
+        } finally {
+            // A problem with the page must not keep people in the space who have left the course.
+            $link = $this->link();
+            if ($managed) {
+                $this->note_taken_back((int) $this->site->id, $spacekey);
+                $this->sync_permissions($link, $spacekey, $vars);
+            }
         }
         $this->touch_link($link);
         return $this->finish($userid);
+    }
+
+    /**
+     * Give up the permissions this course got outside of the space to keep.
+     *
+     * @param bool $dryrun Only count them.
+     * @param int $courseid Course id.
+     * @param int|null $keepsiteid Site to keep, null for none.
+     * @param string|null $keepspacekey Space to keep on that site, null for all.
+     * @return string|null What happened, null if there was nothing to do.
+     */
+    private static function take_back(bool $dryrun, int $courseid, ?int $keepsiteid = null, ?string $keepspacekey = null): ?string {
+        if ($dryrun) {
+            $count = grant_store::count_unwanted($courseid, $keepsiteid, $keepspacekey);
+            return $count ? "Dry run: would take back {$count} permission(s) given earlier." : null;
+        }
+        $count = grant_store::release($courseid, $keepsiteid, $keepspacekey);
+        return $count ? "{$count} permission(s) given earlier will be taken back." : null;
+    }
+
+    /**
+     * The same for this run, with a message.
+     *
+     * @param int|null $keepsiteid Site to keep, null for none.
+     * @param string|null $keepspacekey Space to keep on that site, null for all.
+     * @return void
+     */
+    private function note_taken_back(?int $keepsiteid, ?string $keepspacekey = null): void {
+        if ($message = self::take_back($this->dryrun, (int) $this->course->id, $keepsiteid, $keepspacekey)) {
+            $this->note($message, $this->dryrun ? logger::DRYRUN : logger::OK);
+        }
     }
 
     /**
@@ -171,26 +225,52 @@ class sync_manager {
     private function ensure_space(array $vars): ?array {
         $mode = $this->rule['linkmode'];
         if ($mode === 'ownspace') {
-            $key = key_generator::space_key($this->rule['spacekeytemplate'] ?: 'M{id}', $vars);
-            $space = $this->client->get_space_by_key($key);
-            if ($space) {
-                return $space;
-            }
-            $name = key_generator::render($this->rule['spacenametemplate'] ?: '{fullname}', $vars);
-            if ($this->dryrun) {
-                $this->note("Dry run: would create the space {$key} ({$name}).", logger::DRYRUN);
-                return null;
-            }
-            $created = $this->client->create_space($key, $name, 'Created by Moodle for course ' . $this->course->shortname);
-            $space = $this->client->get_space_by_key($key) ?? $created;
-            $this->note("Created space {$key}.");
-            return $space;
+            return $this->ensure_own_space($vars);
         }
         $key = (string) $this->rule['sharedspacekey'];
         $space = $this->client->get_space_by_key($key);
         if (!$space) {
             throw new api_exception("The space {$key} named in the rule does not exist, or the connected account cannot see it.");
         }
+        return $space;
+    }
+
+    /**
+     * Find the space that was created for this course, or create it.
+     *
+     * Teachers can change the names the key is made of. So the space of a linked course stays the same, and a space that
+     * already exists is never taken over.
+     *
+     * @param array $vars Template values.
+     * @return array|null Space data, or null when a dry run stopped before creating it.
+     * @throws api_exception When the space belongs to something else.
+     */
+    private function ensure_own_space(array $vars): ?array {
+        $link = $this->link();
+        if ($link && $link->ownspace) {
+            $space = $this->client->get_space_by_key((string) $link->spacekey);
+            if ($space && (string) $space['id'] === (string) $link->spaceid) {
+                return $space;
+            }
+        }
+        $key = key_generator::space_key($this->rule['spacekeytemplate'] ?: 'M{id}', $vars);
+        if ($this->client->get_space_by_key($key)) {
+            throw new api_exception("A space with the key {$key} already exists and was not created for this course. The plugin "
+                . 'never takes over a space. Change the space key template, or, to connect that space on purpose, let an '
+                . 'administrator add a rule for this course that links to an existing space.');
+        }
+        $name = key_generator::render($this->rule['spacenametemplate'] ?: '{fullname}', $vars);
+        if ($this->dryrun) {
+            $this->note("Dry run: would create the space {$key} ({$name}).", logger::DRYRUN);
+            return null;
+        }
+        $created = $this->client->create_space($key, $name, 'Created by Moodle for course ' . $this->course->shortname);
+        // No further request before the space is recorded: if that failed, the next sync would refuse the space.
+        $space = isset($created['id'], $created['key']) ? $created : $this->client->get_space_by_key($key);
+        if (!$space) {
+            throw new api_exception("The space {$key} was created, but Confluence does not return it.");
+        }
+        $this->note("Created space {$key}.");
         return $space;
     }
 
@@ -216,8 +296,10 @@ class sync_manager {
     private function upsert_link(string $spacekey, string $spaceid): \stdClass {
         global $DB;
         $now = time();
+        $ownspace = $this->rule['linkmode'] === 'ownspace' ? 1 : 0;
         $link = $this->link();
         if ($link) {
+            $link->ownspace = $ownspace;
             $link->spacekey = $spacekey;
             $link->spaceid = $spaceid;
             $link->ruleid = $this->rule['id'];
@@ -229,8 +311,8 @@ class sync_manager {
         }
         $link = (object) [
             'courseid' => $this->course->id, 'siteid' => $this->site->id, 'ruleid' => $this->rule['id'],
-            'spaceid' => $spaceid, 'spacekey' => $spacekey, 'rootpageid' => null, 'rooturl' => null,
-            'contenthash' => null, 'lastsync' => 0, 'laststatus' => 'new', 'lasterror' => null,
+            'spaceid' => $spaceid, 'spacekey' => $spacekey, 'ownspace' => $ownspace, 'rootpageid' => null,
+            'rooturl' => null, 'contenthash' => null, 'lastsync' => 0, 'laststatus' => 'new', 'lasterror' => null,
             'timecreated' => $now, 'timemodified' => $now,
         ];
         if (!$this->dryrun) {
@@ -253,6 +335,10 @@ class sync_manager {
         if ($this->rule['linkmode'] === 'existing' || !array_filter($options)) {
             return;
         }
+        if (!$this->course->visible) {
+            $this->note('The course is hidden, so its page is not written.');
+            return;
+        }
         $title = key_generator::render($this->rule['pagetitletemplate'] ?: '{fullname} ({shortname})', $vars);
         $body = content_builder::course_page(course_data::collect($this->course, $options), $options);
         $hash = content_builder::hash($title . "\n" . $body);
@@ -261,8 +347,10 @@ class sync_manager {
             return;
         }
         if ($this->dryrun) {
-            $this->note('Dry run: would ' . (empty($link->rootpageid) ? 'create' : 'update') . " the page \"{$title}\".",
-                logger::DRYRUN);
+            $this->note(
+                'Dry run: would ' . (empty($link->rootpageid) ? 'create' : 'update') . " the page \"{$title}\".",
+                logger::DRYRUN
+            );
             return;
         }
         $spaceid = (string) $space['id'];
@@ -291,7 +379,7 @@ class sync_manager {
     /**
      * Mark the link as synced.
      *
-     * @param \stdClass $link Link row.
+     * @param \stdClass|null $link Link row.
      * @return void
      */
     private function touch_link(?\stdClass $link): void {
@@ -341,8 +429,21 @@ class sync_manager {
         }
         $desired = $this->rule['permmode'] === 'groups' ? $this->desired_for_groups($vars) : $this->desired_for_users($link);
         $actual = $this->client->get_space_permissions($spacekey);
-        $managed = array_map(fn($r) => (array) $r, $DB->get_records('local_confluencebridge_grant', ['linkid' => $link->id]));
+        $managed = array_map(fn($r) => (array) $r, $DB->get_records(grant_store::TABLE, [
+            'linkid' => $link->id, 'timereleased' => 0]));
         $plan = permission_planner::plan($desired, $actual, $managed);
+        if (!$this->dryrun) {
+            // Several courses can need the same permission. It must stay until the last one gives it up.
+            $given = array_intersect_key(
+                grant_store::given((int) $link->siteid, $spacekey),
+                array_flip(array_map([permission_planner::class, 'key'], $actual))
+            );
+            foreach ($desired as $row) {
+                if (isset($given[permission_planner::key($row)])) {
+                    grant_store::add($link, $row);
+                }
+            }
+        }
 
         $added = $removed = $failed = 0;
         foreach ($plan['add'] as $row) {
@@ -351,13 +452,14 @@ class sync_manager {
                 continue;
             }
             try {
-                $this->client->add_space_permission($spacekey, $row['subjecttype'], $row['identifier'], $row['operation'],
-                    $row['target']);
-                $row['linkid'] = $link->id;
-                $row['timecreated'] = time();
-                if (!$DB->record_exists('local_confluencebridge_grant', array_diff_key($row, ['timecreated' => 1]))) {
-                    $DB->insert_record('local_confluencebridge_grant', (object) $row);
-                }
+                $this->client->add_space_permission(
+                    $spacekey,
+                    $row['subjecttype'],
+                    $row['identifier'],
+                    $row['operation'],
+                    $row['target']
+                );
+                grant_store::add($link, $row);
                 $added++;
             } catch (api_exception $e) {
                 $failed++;
@@ -371,10 +473,7 @@ class sync_manager {
                 continue;
             }
             try {
-                $this->client->remove_space_permission($spacekey, (string) $row['id']);
-                $DB->delete_records('local_confluencebridge_grant', [
-                    'linkid' => $link->id, 'subjecttype' => $row['subjecttype'], 'identifier' => $row['identifier'],
-                    'operation' => $row['operation'], 'target' => $row['target']]);
+                grant_store::remove($this->client, $link, $row);
                 $removed++;
             } catch (api_exception $e) {
                 $failed++;
@@ -398,8 +497,10 @@ class sync_manager {
             $name = key_generator::render($entry['group'], $vars);
             $groupid = $this->client->find_group_id($name);
             if ($groupid === null || $groupid === '') {
-                $this->note("The Confluence group \"{$name}\" does not exist yet, so nothing was granted to it.",
-                    logger::WARNING);
+                $this->note(
+                    "The Confluence group \"{$name}\" does not exist yet, so nothing was granted to it.",
+                    logger::WARNING
+                );
                 continue;
             }
             $rows = array_merge($rows, permission_planner::expand('group', $groupid, $entry['level']));
@@ -433,9 +534,10 @@ class sync_manager {
                                  JOIN {enrol} e ON e.id = ue.enrolid
                                 WHERE e.courseid = :courseid AND ue.userid = ra.userid
                                       AND ue.status = 0 AND e.status = 0
-                                      AND (ue.timeend = 0 OR ue.timeend > :now))";
+                                      AND ue.timestart <= :started AND (ue.timeend = 0 OR ue.timeend > :now))";
         $levels = [];
-        $assignments = $DB->get_recordset_sql($sql, ['ctx' => $context->id, 'courseid' => $this->course->id, 'now' => time()]);
+        $assignments = $DB->get_recordset_sql($sql, [
+            'ctx' => $context->id, 'courseid' => $this->course->id, 'started' => time(), 'now' => time()]);
         foreach ($assignments as $ra) {
             if (isset($levelbyrole[$ra->shortname])) {
                 $levels[$ra->userid][] = $levelbyrole[$ra->shortname];
@@ -450,7 +552,9 @@ class sync_manager {
                 $unmatched++;
                 continue;
             }
-            $rows = array_merge($rows, permission_planner::expand('user', $accounts[$userid], levels::strongest($userlevels)));
+            foreach (permission_planner::expand('user', $accounts[$userid], levels::strongest($userlevels)) as $row) {
+                $rows[] = $row + ['userid' => $userid];
+            }
         }
         if ($unmatched) {
             $this->note("{$unmatched} user(s) could not be matched to an Atlassian account and got no access. "

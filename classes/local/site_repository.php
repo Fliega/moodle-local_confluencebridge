@@ -54,6 +54,43 @@ class site_repository {
     }
 
     /**
+     * Does a new site address lead to another server than the stored one?
+     *
+     * @param int $id Site id.
+     * @param string $siteurl New address.
+     * @return bool
+     */
+    private static function address_changed(int $id, string $siteurl): bool {
+        $server = fn(string $url): string => strtolower(parse_url(trim($url), PHP_URL_HOST) . ':'
+            . (parse_url(trim($url), PHP_URL_PORT) ?: 443));
+        return $server($siteurl) !== $server(self::get($id)->siteurl);
+    }
+
+    /**
+     * Does the API token have to be entered to save a site? Yes for a new site, a new address or if none is stored.
+     *
+     * @param int $id Site id, 0 for a new site.
+     * @param string $siteurl New address.
+     * @return bool
+     */
+    public static function needs_secret(int $id, string $siteurl): bool {
+        return !$id || (string) self::get($id)->secret === '' || self::address_changed($id, $siteurl);
+    }
+
+    /**
+     * Delete a site and what belongs to it. Nothing changes in Confluence.
+     *
+     * @param int $id Site id.
+     * @return void
+     */
+    public static function delete(int $id): void {
+        global $DB;
+        $DB->delete_records('local_confluencebridge_account', ['siteid' => $id]);
+        $DB->delete_records(grant_store::TABLE, ['siteid' => $id]);
+        $DB->delete_records('local_confluencebridge_site', ['id' => $id]);
+    }
+
+    /**
      * Save a site; the plain secret is encrypted here.
      *
      * @param \stdClass $data Form data. An empty secret keeps the stored one.
@@ -76,6 +113,9 @@ class site_repository {
         ];
         if (!empty($data->secret)) {
             $record->secret = \core\encryption::encrypt($data->secret);
+        } else if (!empty($data->id) && self::address_changed((int) $data->id, $data->siteurl)) {
+            // The token belongs to the old address and must not be sent anywhere else.
+            $record->secret = '';
         }
         if (!empty($data->id)) {
             $record->id = (int) $data->id;

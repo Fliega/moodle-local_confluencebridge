@@ -22,9 +22,9 @@ Maintained by [@Fliega](https://github.com/Fliega). GPL v3 or later, like Moodle
 ![Edit a rule: scope, space and role map](docs/images/mock-rule.png)
 
 **Three ways to link a course.**
-Its own space (`SCI42`, created on demand), a page under a parent page in a space that already exists, or an existing space that Moodle only manages permissions on.
+Its own space (`SCI42`, created on demand; a space that already exists is never taken over), a page under a parent page in a space that already exists, or an existing space that Moodle only manages permissions on.
 
-**Permissions that follow roles.** Map Moodle roles to four levels (view, comment, edit, admin) and give them either to Confluence groups or to individual people. Moodle only removes permissions it granted itself. The group your Confluence admins set up by hand stays exactly as it was.
+**Permissions that follow roles.** Map Moodle roles to four levels (view, comment, edit, admin) and give them either to Confluence groups or to individual people. Moodle only removes permissions it granted itself, and takes them back when a course or rule is deleted. The group your Confluence admins set up by hand stays exactly as it was.
 
 ![The permission table of a space, with a human-set group left alone](docs/images/mock-permissions.png)
 
@@ -84,7 +84,7 @@ Before the code was written, four decisions were made. They explain why the plug
 
 ## Status
 
-Version 0.1.0, alpha. Be straight with yourself about what that means.
+Version 0.1.1, alpha. Be straight with yourself about what that means.
 
 The plain-PHP unit tests (65 checks covering levels, permission planning, rule matching, key generation, URL parsing, storage-format output, role maps, scope guard, identity helpers and the API client against a fake Confluence). All PHP files lint clean and no line is longer than 132 characters.
 

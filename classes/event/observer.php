@@ -16,6 +16,7 @@
 
 namespace local_confluencebridge\event;
 
+use local_confluencebridge\local\grant_store;
 use local_confluencebridge\local\rule_repository;
 use local_confluencebridge\task\sync_course;
 
@@ -39,17 +40,17 @@ class observer {
     }
 
     /**
-     * Course deleted: forget our rows. The Confluence space is never deleted automatically.
+     * Course deleted: take back the permissions and forget our rows. The Confluence space is never deleted automatically.
      *
      * @param \core\event\base $event The event.
      * @return void
      */
     public static function course_deleted(\core\event\base $event): void {
         global $DB;
+        grant_store::release((int) $event->courseid);
         $links = $DB->get_fieldset_select('local_confluencebridge_link', 'id', 'courseid = ?', [$event->courseid]);
         foreach ($links as $linkid) {
             $DB->delete_records('local_confluencebridge_page', ['linkid' => $linkid]);
-            $DB->delete_records('local_confluencebridge_grant', ['linkid' => $linkid]);
         }
         $DB->delete_records('local_confluencebridge_link', ['courseid' => $event->courseid]);
     }
@@ -65,7 +66,7 @@ class observer {
     }
 
     /**
-     * Queue a sync when a rule applies and the course is linked or auto-created.
+     * Queue a sync when a rule applies and the course is linked or auto-created. Nothing is created for hidden courses.
      *
      * @param int $courseid Course id.
      * @return void
@@ -75,15 +76,20 @@ class observer {
         if ($courseid <= SITEID) {
             return;
         }
-        $course = $DB->get_record('course', ['id' => $courseid], 'id, category');
+        $course = $DB->get_record('course', ['id' => $courseid], 'id, category, visible');
         if (!$course) {
             return;
         }
         $rule = rule_repository::for_course($course);
         if (!$rule) {
+            // The course may have left the scope of a rule that gave permissions.
+            if (grant_store::count_unwanted($courseid)) {
+                sync_course::queue($courseid);
+            }
             return;
         }
-        if (!empty($rule['autocreate']) || $DB->record_exists('local_confluencebridge_link', ['courseid' => $courseid])) {
+        $create = !empty($rule['autocreate']) && $course->visible;
+        if ($create || $DB->record_exists('local_confluencebridge_link', ['courseid' => $courseid])) {
             sync_course::queue($courseid);
         }
     }

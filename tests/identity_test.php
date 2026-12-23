@@ -63,8 +63,10 @@ final class identity_test extends \basic_testcase {
      */
     public function test_normalise_accountid(): void {
         $this->assertSame('5b10ac8d82e05b22cc7d4ef5', identity::normalise('5b10ac8d82e05b22cc7d4ef5', identity::MODE_ACCOUNTID));
-        $this->assertSame('712020:1a2b3c4d-1111-2222',
-            identity::normalise(' 712020:1a2b3c4d-1111-2222 ', identity::MODE_ACCOUNTID));
+        $this->assertSame(
+            '712020:1a2b3c4d-1111-2222',
+            identity::normalise(' 712020:1a2b3c4d-1111-2222 ', identity::MODE_ACCOUNTID)
+        );
         $this->assertNull(identity::normalise('short', identity::MODE_ACCOUNTID));
         $this->assertNull(identity::normalise('has spaces in it 123', identity::MODE_ACCOUNTID));
         $this->assertNull(identity::normalise('x"; DROP', identity::MODE_ACCOUNTID));

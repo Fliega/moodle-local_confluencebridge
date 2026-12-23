@@ -28,8 +28,8 @@
 require_once(__DIR__ . '/../../config.php');
 
 use local_confluencebridge\api\api_exception;
+use local_confluencebridge\local\page_reader;
 use local_confluencebridge\local\scope_guard;
-use local_confluencebridge\local\site_repository;
 
 $courseid = required_param('id', PARAM_INT);
 $pageid = required_param('pageid', PARAM_ALPHANUM);
@@ -50,39 +50,33 @@ $PAGE->set_context($context);
 $PAGE->set_course($course);
 $PAGE->set_pagelayout('incourse');
 
-$site = site_repository::get((int) $link->siteid);
-$cache = cache::make('local_confluencebridge', 'pagecontent');
-$key = $site->id . '_' . $pageid;
-$data = $cache->get($key);
-if ($data === false) {
-    try {
-        $page = site_repository::client_for($site)->get_page($pageid, 'view');
-        $base = ($page['_links']['base'] ?? $site->siteurl . '/wiki');
-        $data = json_encode([
-            'title' => $page['title'] ?? $pageid,
-            'html' => $page['body']['view']['value'] ?? '',
-            'external' => $base . ($page['_links']['webui'] ?? ''),
-        ]);
-        $cache->set($key, $data);
-    } catch (api_exception $e) {
-        $PAGE->set_title(get_string('coursenav', 'local_confluencebridge'));
-        echo $OUTPUT->header();
-        echo $OUTPUT->notification(get_string('error_pagenotreadable', 'local_confluencebridge', $e->getMessage()),
-            \core\output\notification::NOTIFY_ERROR);
-        echo $OUTPUT->footer();
-        exit;
-    }
+try {
+    $page = page_reader::read($link, $pageid);
+} catch (moodle_exception $e) {
+    $message = $e instanceof api_exception
+        ? get_string('error_pagenotreadable', 'local_confluencebridge', $e->getMessage()) : $e->getMessage();
+    $PAGE->set_title(get_string('coursenav', 'local_confluencebridge'));
+    echo $OUTPUT->header();
+    echo $OUTPUT->notification($message, \core\output\notification::NOTIFY_ERROR);
+    echo $OUTPUT->footer();
+    exit;
 }
-$page = json_decode($data, true);
 $PAGE->set_title(s($page['title']));
 $PAGE->set_heading(format_string($course->fullname));
 
 echo $OUTPUT->header();
 echo $OUTPUT->heading(s($page['title']));
-echo html_writer::div(format_text($page['html'], FORMAT_HTML, ['context' => $context, 'noclean' => false]),
-    'local-confluencebridge-page');
-echo html_writer::tag('p', html_writer::link($page['external'], get_string('openinconfluence', 'local_confluencebridge'),
-    ['target' => '_blank', 'rel' => 'noopener noreferrer']));
-echo html_writer::tag('p', html_writer::link(new moodle_url('/local/confluencebridge/course.php', ['id' => $courseid]),
-    get_string('backtocourse', 'local_confluencebridge')));
+echo html_writer::div(
+    format_text($page['html'], FORMAT_HTML, ['context' => $context, 'noclean' => false]),
+    'local-confluencebridge-page'
+);
+echo html_writer::tag('p', html_writer::link(
+    $page['external'],
+    get_string('openinconfluence', 'local_confluencebridge'),
+    ['target' => '_blank', 'rel' => 'noopener noreferrer']
+));
+echo html_writer::tag('p', html_writer::link(
+    new moodle_url('/local/confluencebridge/course.php', ['id' => $courseid]),
+    get_string('backtocourse', 'local_confluencebridge')
+));
 echo $OUTPUT->footer();

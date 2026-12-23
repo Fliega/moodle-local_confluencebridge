@@ -17,16 +17,18 @@
 namespace local_confluencebridge;
 
 use local_confluencebridge\local\page_linker;
+use local_confluencebridge\local\page_reader;
 use local_confluencebridge\local\site_repository;
 
 /**
- * Tests for linking extra pages, especially the scope checks.
+ * Tests for linking and reading extra pages, especially the scope checks.
  *
  * @package    local_confluencebridge
  * @category   test
  * @copyright  2026 Fliega <https://github.com/Fliega>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_confluencebridge\local\page_linker
+ * @covers     \local_confluencebridge\local\page_reader
  */
 final class page_linker_test extends \advanced_testcase {
     /** @var fake_transport Fake Confluence. */
@@ -159,5 +161,52 @@ final class page_linker_test extends \advanced_testcase {
         } catch (\moodle_exception $e) {
             $this->assertSame('error_nolink', $e->errorcode);
         }
+    }
+
+    /**
+     * Read a page and return the error code, or '' on success.
+     *
+     * @param string $pageid Page id.
+     * @return string
+     */
+    private function try_read(string $pageid): string {
+        global $DB;
+        $link = $DB->get_record('local_confluencebridge_link', ['courseid' => $this->course->id], '*', MUST_EXIST);
+        try {
+            page_reader::read($link, $pageid);
+        } catch (\moodle_exception $e) {
+            return $e->errorcode;
+        }
+        return '';
+    }
+
+    /**
+     * A page in the course's own space is shown, also from the cache. A page that has moved elsewhere is not.
+     */
+    public function test_reading_checks_the_space(): void {
+        $this->fake
+            ->json('GET /wiki/api/v2/pages/777', ['id' => '777', 'title' => 'T', 'spaceId' => '10'])
+            ->json('GET /wiki/api/v2/pages/999', ['id' => '999', 'title' => 'Moved', 'spaceId' => '77'])
+            ->json('GET /wiki/api/v2/spaces/77', ['id' => '77', 'key' => 'HR']);
+        $this->assertSame('', $this->try_read('777'));
+        $this->assertSame('', $this->try_read('777'));
+        $this->assertCount(1, $this->fake->sent('GET', '/pages/777'));
+        $this->assertSame('error_pageoutofscope', $this->try_read('999'));
+        $this->assertSame('error_pageoutofscope', $this->try_read('999'));
+    }
+
+    /**
+     * A page is no longer shown once the administrator takes its space off the list.
+     */
+    public function test_reading_follows_the_list_of_spaces(): void {
+        global $DB;
+        $this->fake
+            ->json('GET /wiki/api/v2/pages/888', ['id' => '888', 'title' => 'Policy', 'spaceId' => '20'])
+            ->json('GET /wiki/api/v2/spaces/20', ['id' => '20', 'key' => 'POLICY']);
+        $this->assertSame('', $this->try_read('888'));
+        $DB->set_field('local_confluencebridge_rule', 'allowedspaces', 'HANDBOOK');
+        $this->assertSame('error_pageoutofscope', $this->try_read('888'));
+        $DB->set_field('local_confluencebridge_rule', 'allowedspaces', '');
+        $this->assertSame('error_pageoutofscope', $this->try_read('888'));
     }
 }

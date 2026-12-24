@@ -95,7 +95,7 @@ and the alternatives are described in [Design choices](docs/design-choices.md).
 | Moodle | 4.5 LTS to 5.3 LTS |
 | PHP | 8.1 or later, as required by the Moodle release |
 | Databases | PostgreSQL and MariaDB (tested) |
-| Release | 0.1.1 (alpha) |
+| Release | 0.1.2 (alpha) |
 | Dependencies | A Confluence Cloud site and an Atlassian account for Moodle. No other plugins. |
 
 ## Installation
@@ -178,7 +178,8 @@ The options of sites and rules, with their defaults, are listed in
 - Moodle does not manage the membership of Confluence groups. When access is given to groups, the identity provider has
   to remove people who leave a course.
 - Roles assigned in a category are not taken into account, only roles assigned in the course.
-- A manual sync of a hidden course creates the space and sets the permissions, but writes no page.
+- A manual sync of a hidden course creates the space, but writes no page and gives access only to people who can open
+  hidden courses. The others get access with the first sync after the course becomes visible.
 - Attachments, such as images, are not shown in pages embedded in Moodle.
 - Links between courses and Confluence are not part of course backups.
 - Moodle never deletes a space or a page in Confluence.

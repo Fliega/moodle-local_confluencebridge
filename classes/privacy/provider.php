@@ -67,7 +67,7 @@ class provider implements
         ], 'privacy:metadata:log');
         $collection->add_external_location_link('confluence', [
             'accountid' => 'privacy:metadata:confluence:accountid',
-            'email' => 'privacy:metadata:confluence:email',
+            'fullname' => 'privacy:metadata:confluence:fullname',
             'coursedata' => 'privacy:metadata:confluence:coursedata',
         ], 'privacy:metadata:confluence');
         return $collection;

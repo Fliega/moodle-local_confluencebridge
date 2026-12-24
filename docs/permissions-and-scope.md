@@ -57,7 +57,13 @@ it later.
 
 When a person is unenrolled, the account is suspended or the enrolment ends, the next sync (triggered by an event, or at
 the latest the nightly one) removes the permissions Moodle granted. This includes hidden courses. Access also starts
-with the enrolment, not before. **In groups mode nothing changes in the space**, because group membership is managed
+with the enrolment, not before.
+
+While a course is hidden, new permissions go only to people who can open hidden courses, usually the teachers. Everybody
+else, and Confluence groups, get access when the course becomes visible. Permissions given earlier stay when a course is
+hidden for a while.
+
+**In groups mode nothing changes in the space**, because group membership is managed
 outside Moodle. Make sure that the provisioning removes people from the group as well.
 
 Moodle also takes back everything it gave to a course in a space when

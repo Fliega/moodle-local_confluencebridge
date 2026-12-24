@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2 (alpha)
+Privacy and security release.
+
+- Privacy: the full name, which the lookup of accounts by e-mail sends to Confluence as a search term, is declared in the privacy registry. The
+  e-mail address is no longer listed there, because it is only compared in Moodle.
+- Security: a sync of a hidden course gives new permissions only to people who can open hidden courses. Everybody else, and Confluence groups,
+  get access once the course is visible. Permissions given while the course was visible stay.
+
+Note on the upgrade: permissions that 0.1.1 gave for a hidden course are not taken back. Check hidden courses that were synchronised by hand.
+
 ## 0.1.1 (alpha)
 Security release. Please update, and read the notes on the upgrade below.
 

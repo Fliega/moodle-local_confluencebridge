@@ -616,12 +616,16 @@ final class sync_manager_test extends \advanced_testcase {
         global $DB;
         $this->make_users_rule(['autocreate' => 1]);
         $hidden = $this->getDataGenerator()->create_course(['visible' => 0]);
-        $linked = $this->getDataGenerator()->create_course(['visible' => 0]);
+        $linked = $this->getDataGenerator()->create_course();
         $user = $this->make_person('acc-lena');
         $this->getDataGenerator()->enrol_user($user->id, $linked->id, 'student');
         sync_manager::run($linked->id);
         $this->assertCount(1, $this->permissions);
-        $this->assertCount(0, $this->fake->sent('POST', '/wiki/api/v2/pages'));
+
+        // Hiding the course takes nothing away.
+        course_change_visibility($linked->id, false);
+        sync_manager::run($linked->id);
+        $this->assertCount(1, $this->permissions);
 
         // The enrolment runs out, which triggers no event.
         $DB->set_field('user_enrolments', 'timeend', time() - HOURSECS, ['userid' => $user->id]);
@@ -635,6 +639,48 @@ final class sync_manager_test extends \advanced_testcase {
         $this->assertNotContains((int) $hidden->id, $courseids);
         sync_manager::run($linked->id);
         $this->assertSame([], $this->permissions);
+    }
+
+    /**
+     * A sync of a hidden course opens the space for its teachers, but not yet for learners and groups.
+     */
+    public function test_hidden_course_gives_no_early_access(): void {
+        $this->make_rule([
+            'permmode' => 'users',
+            'rolemap' => json_encode([
+                ['role' => 'student', 'level' => 'view', 'group' => ''],
+                ['role' => 'editingteacher', 'level' => 'view', 'group' => ''],
+            ]),
+        ]);
+        $course = $this->getDataGenerator()->create_course(['visible' => 0]);
+        $this->getDataGenerator()->enrol_user($this->make_person('acc-lena')->id, $course->id, 'student');
+        $this->getDataGenerator()->enrol_user($this->make_person('acc-james')->id, $course->id, 'editingteacher');
+        $people = fn() => array_map(static fn($p) => $p['subject']['identifier'], $this->permissions);
+
+        $result = sync_manager::run($course->id);
+        $this->assertSame(['acc-james'], $people());
+        $this->assertStringContainsString('1 user(s) or group(s) get access once it is visible', implode(' ', $result['messages']));
+        $this->assertCount(0, $this->fake->sent('POST', '/wiki/api/v2/pages'));
+
+        course_change_visibility($course->id, true);
+        sync_manager::run($course->id);
+        $this->assertEqualsCanonicalizing(['acc-james', 'acc-lena'], $people());
+    }
+
+    /**
+     * Groups wait for the course to become visible, because their members are not known here.
+     */
+    public function test_hidden_course_gives_groups_no_early_access(): void {
+        $this->make_rule([
+            'permmode' => 'groups',
+            'rolemap' => json_encode([['role' => 'student', 'level' => 'view', 'group' => 'moodle-{shortname}-students']]),
+        ]);
+        $course = $this->getDataGenerator()->create_course(['shortname' => 'C1', 'visible' => 0]);
+        sync_manager::run($course->id);
+        $this->assertSame([], $this->permissions);
+        course_change_visibility($course->id, true);
+        sync_manager::run($course->id);
+        $this->assertCount(1, $this->permissions);
     }
 
     /**

@@ -34,6 +34,7 @@ use local_confluencebridge\local\scope_guard;
 $courseid = required_param('id', PARAM_INT);
 $pageid = required_param('pageid', PARAM_ALPHANUM);
 $course = get_course($courseid);
+$PAGE->set_url('/local/confluencebridge/page.php', ['id' => $courseid, 'pageid' => $pageid]);
 require_login($course);
 $context = context_course::instance($courseid);
 require_capability('local/confluencebridge:viewpages', $context);
@@ -44,8 +45,6 @@ if (!scope_guard::page_allowed($pageid, $link->rootpageid, $linked)) {
     throw new moodle_exception('error_pagenotlinked', 'local_confluencebridge');
 }
 
-$url = new moodle_url('/local/confluencebridge/page.php', ['id' => $courseid, 'pageid' => $pageid]);
-$PAGE->set_url($url);
 $PAGE->set_context($context);
 $PAGE->set_course($course);
 $PAGE->set_pagelayout('incourse');

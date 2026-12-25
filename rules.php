@@ -45,6 +45,9 @@ if ($action === 'edit') {
         redirect($url);
     }
     if ($data = $form->get_data()) {
+        // The browser does not send fields that are hidden for the chosen settings.
+        $data = (object) ((array) $data + array_fill_keys(['categoryid', 'courseid', 'spacekeytemplate', 'spacenametemplate',
+            'sharedspacekey', 'parentpageid', 'pagetitletemplate', 'rolemap'], ''));
         $scope = (int) $data->scopetype;
         $parsed = rolemap_parser::parse($data->rolemap ?? '', $data->permmode);
         $record = (object) [
@@ -138,6 +141,9 @@ foreach ($DB->get_records('local_confluencebridge_rule', null, 'scopetype DESC, 
 echo $output->header();
 echo $output->heading(get_string('page_rules', 'local_confluencebridge'));
 echo html_writer::tag('p', get_string('rules_intro', 'local_confluencebridge'));
-echo $output->single_button(new moodle_url($url, ['action' => 'edit']), get_string('addrule', 'local_confluencebridge'), 'get');
+echo html_writer::div(
+    $output->single_button(new moodle_url($url, ['action' => 'edit']), get_string('addrule', 'local_confluencebridge'), 'get'),
+    'mb-3'
+);
 echo $table->data ? html_writer::table($table) : $output->notification(get_string('norules', 'local_confluencebridge'), 'info');
 echo $output->footer();

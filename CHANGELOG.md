@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3 (alpha)
+
+- Rules can be saved again when fields are hidden for the chosen settings. The page ended with an error before.
+- A sync without changes needs far fewer database queries in courses with many people.
+- Names with characters such as `&` are written correctly to Confluence.
+- Layout: wide tables of a Confluence page scroll inside the page, buttons keep a distance, and the status is easier to read.
+
 ## 0.1.2 (alpha)
 Privacy and security release.
 

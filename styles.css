@@ -1,0 +1,12 @@
+/**
+ * Styles of local_confluencebridge.
+ *
+ * @package    local_confluencebridge
+ * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+/* Wide tables and images scroll inside the page of Confluence. */
+.local-confluencebridge-page {
+    overflow-x: auto;
+}

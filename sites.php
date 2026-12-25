@@ -122,6 +122,9 @@ echo $output->header();
 echo $output->heading(get_string('page_sites', 'local_confluencebridge'));
 echo $testresult;
 echo html_writer::tag('p', get_string('sites_intro', 'local_confluencebridge'));
-echo $output->single_button(new moodle_url($url, ['action' => 'edit']), get_string('addsite', 'local_confluencebridge'), 'get');
+echo html_writer::div(
+    $output->single_button(new moodle_url($url, ['action' => 'edit']), get_string('addsite', 'local_confluencebridge'), 'get'),
+    'mb-3'
+);
 echo $table->data ? html_writer::table($table) : $output->notification(get_string('nosites', 'local_confluencebridge'), 'info');
 echo $output->footer();

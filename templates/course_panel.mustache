@@ -59,15 +59,15 @@
                     <dd class="col-sm-9">
                         {{#statusok}}<span class="badge bg-success text-white">{{laststatus}}</span>{{/statusok}}
                         {{#statuserror}}<span class="badge bg-danger text-white">{{laststatus}}</span>{{/statuserror}}
-                        {{^statusok}}{{^statuserror}}<span class="badge bg-secondary text-white">{{laststatus}}</span>{{/statuserror}}{{/statusok}}
+                        {{^statusok}}{{^statuserror}}<span class="badge bg-secondary text-dark">{{laststatus}}</span>{{/statuserror}}{{/statusok}}
                         <span class="text-muted ms-2">{{lastsync}}</span>
                     </dd>
                 </dl>
                 {{#lasterror}}<div class="alert alert-danger mt-3 mb-0">{{lasterror}}</div>{{/lasterror}}
                 {{#hasroot}}
                     <p class="mt-3 mb-0">
-                        <a class="btn btn-primary" href="{{rootviewurl}}">{{#str}} readcoursepage, local_confluencebridge {{/str}}</a>
-                        <a class="btn btn-secondary" href="{{rooturl}}" target="_blank" rel="noopener noreferrer">{{#str}} openinconfluence, local_confluencebridge {{/str}}</a>
+                        <a class="btn btn-primary mb-1" href="{{rootviewurl}}">{{#str}} readcoursepage, local_confluencebridge {{/str}}</a>
+                        <a class="btn btn-secondary mb-1" href="{{rooturl}}" target="_blank" rel="noopener noreferrer">{{#str}} openinconfluence, local_confluencebridge {{/str}}</a>
                     </p>
                 {{/hasroot}}
             </div>

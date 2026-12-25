@@ -16,6 +16,7 @@
 
 namespace local_confluencebridge;
 
+use local_confluencebridge\local\content_builder;
 use local_confluencebridge\local\course_data;
 
 /**
@@ -52,6 +53,25 @@ final class course_data_test extends \advanced_testcase {
         }
         $data = course_data::collect(get_course($course->id), ['announcements' => true]);
         $this->assertSame(['Everybody'], array_column($data['announcements'], 'subject'));
+    }
+
+    /**
+     * Names are plain text, because the page body escapes them.
+     */
+    public function test_names_are_escaped_once(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['fullname' => 'Biology & Chemistry', 'numsections' => 1]);
+        $gen->create_module('page', ['course' => $course->id, 'section' => 1]);
+        $DB->set_field('course_sections', 'name', 'Cells & tissue', ['course' => $course->id, 'section' => 1]);
+        rebuild_course_cache($course->id, true);
+        $data = course_data::collect(get_course($course->id), ['activities' => true]);
+        $this->assertSame('Biology & Chemistry', $data['fullname']);
+        $this->assertSame('Cells & tissue', $data['activities'][0]['section']);
+        $html = content_builder::course_page($data, ['activities' => true]);
+        $this->assertStringContainsString('Biology &amp; Chemistry', $html);
+        $this->assertStringNotContainsString('&amp;amp;', $html);
     }
 
     /**

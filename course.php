@@ -31,12 +31,12 @@ use local_confluencebridge\task\sync_course;
 
 $courseid = required_param('id', PARAM_INT);
 $course = get_course($courseid);
+$PAGE->set_url('/local/confluencebridge/course.php', ['id' => $courseid]);
 require_login($course);
 $context = context_course::instance($courseid);
 require_capability('local/confluencebridge:viewpages', $context);
 
 $url = new moodle_url('/local/confluencebridge/course.php', ['id' => $courseid]);
-$PAGE->set_url($url);
 $PAGE->set_context($context);
 $PAGE->set_course($course);
 $PAGE->set_pagelayout('incourse');

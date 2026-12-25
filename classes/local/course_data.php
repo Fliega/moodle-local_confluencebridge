@@ -37,7 +37,9 @@ class course_data {
         global $DB, $CFG;
         require_once($CFG->libdir . '/filelib.php');
         $data = [
-            'fullname' => format_string($course->fullname, true, ['context' => \context_course::instance($course->id)]),
+            'fullname' => self::plain(
+                format_string($course->fullname, true, ['context' => \context_course::instance($course->id)])
+            ),
             'shortname' => $course->shortname,
             'summary' => trim(content_to_text($course->summary ?? '', (int) ($course->summaryformat ?? FORMAT_HTML))),
             'courseurl' => (new \moodle_url('/course/view.php', ['id' => $course->id]))->out(false),
@@ -55,7 +57,7 @@ class course_data {
                     continue;
                 }
                 $data['activities'][] = [
-                    'section' => get_section_name($course, $cm->sectionnum),
+                    'section' => self::plain(get_section_name($course, $cm->sectionnum)),
                     'name' => $cm->name,
                     'type' => $cm->get_module_type_name(),
                     'url' => $cm->url ? $cm->url->out(false) : '',
@@ -107,5 +109,15 @@ class course_data {
             return $subsection && self::is_public($subsection);
         }
         return true;
+    }
+
+    /**
+     * Plain text of a name that Moodle has already escaped. The page body escapes everything itself.
+     *
+     * @param string $html
+     * @return string
+     */
+    public static function plain(string $html): string {
+        return html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 }

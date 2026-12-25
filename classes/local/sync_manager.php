@@ -185,7 +185,7 @@ class sync_manager {
             'fullname' => $this->course->fullname,
             'idnumber' => $this->course->idnumber ?? '',
             'id' => (string) $this->course->id,
-            'category' => $category ? $category->get_formatted_name() : '',
+            'category' => $category ? course_data::plain($category->get_formatted_name()) : '',
         ];
     }
 
@@ -441,6 +441,8 @@ class sync_manager {
                 grant_store::given((int) $link->siteid, $spacekey),
                 array_flip(array_map([permission_planner::class, 'key'], $actual))
             );
+            // What this course has already recorded needs no further query.
+            $given = array_diff_key($given, array_flip(array_map([permission_planner::class, 'key'], $managed)));
             foreach ($desired as $row) {
                 if (isset($given[permission_planner::key($row)])) {
                     grant_store::add($link, $row);

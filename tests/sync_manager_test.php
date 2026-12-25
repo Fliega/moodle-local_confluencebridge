@@ -218,6 +218,29 @@ final class sync_manager_test extends \advanced_testcase {
     }
 
     /**
+     * A sync that changes nothing needs the same number of queries for one learner and for many.
+     */
+    public function test_unchanged_permissions_need_no_query_each(): void {
+        global $DB;
+        $this->make_users_rule();
+        $reads = [];
+        foreach ([1, 20] as $count) {
+            $course = $this->getDataGenerator()->create_course();
+            $this->permissions = [];
+            $this->spaceexists = false;
+            for ($i = 0; $i < $count; $i++) {
+                $person = $this->make_person(sprintf('acc-%d-%06d', $count, $i));
+                $this->getDataGenerator()->enrol_user($person->id, $course->id, 'student');
+            }
+            sync_manager::run((int) $course->id);
+            $before = $DB->perf_get_reads();
+            sync_manager::run((int) $course->id);
+            $reads[] = $DB->perf_get_reads() - $before;
+        }
+        $this->assertLessThanOrEqual($reads[0] + 3, $reads[1]);
+    }
+
+    /**
      * Dry run reads but never writes.
      */
     public function test_dry_run_writes_nothing(): void {

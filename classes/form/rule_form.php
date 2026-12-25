@@ -142,18 +142,20 @@ class rule_form extends \moodleform {
     public function validation($data, $files) {
         global $DB;
         $errors = parent::validation($data, $files);
-        if ((int) $data['scopetype'] === rule_matcher::SCOPE_COURSE && !$DB->record_exists('course', ['id' => $data['courseid']])) {
+        $courseid = $data['courseid'] ?? 0;
+        if ((int) $data['scopetype'] === rule_matcher::SCOPE_COURSE && !$DB->record_exists('course', ['id' => $courseid])) {
             $errors['courseid'] = get_string('error_nocourse', 'local_confluencebridge');
         }
-        if ($data['linkmode'] !== 'ownspace' && trim($data['sharedspacekey']) === '') {
+        if ($data['linkmode'] !== 'ownspace' && trim($data['sharedspacekey'] ?? '') === '') {
             $errors['sharedspacekey'] = get_string('required');
         }
-        $parent = trim($data['parentpageid']);
+        // The browser does not send fields that are hidden for the chosen settings.
+        $parent = trim($data['parentpageid'] ?? '');
         if ($data['linkmode'] === 'sharedspace' && $parent !== '' && !ctype_digit($parent)) {
             $errors['parentpageid'] = get_string('error_pageid', 'local_confluencebridge');
         }
         if ($data['permmode'] !== 'none') {
-            $parsed = rolemap_parser::parse($data['rolemap'], $data['permmode']);
+            $parsed = rolemap_parser::parse($data['rolemap'] ?? '', $data['permmode']);
             if (!$parsed['entries'] && !$parsed['errors']) {
                 $errors['rolemap'] = get_string('required');
             } else if ($parsed['errors']) {

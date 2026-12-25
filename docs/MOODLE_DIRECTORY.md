@@ -45,6 +45,12 @@ This plugin sends data to Confluence Cloud, a service of Atlassian. Course pages
 
 In Moodle, the plugin stores account matches, permissions given to a person, linked pages and the activity log. API tokens are encrypted. The Moodle Privacy API is implemented for export and deletion. Check your agreement with Atlassian before you connect real courses.
 
+### What you need at Atlassian
+
+- A Confluence Cloud site and a service account with a Confluence licence and the right to create spaces.
+- For sign-in with an API token: the email address of the service account and a token created in its Atlassian account settings.
+- For sign-in with OAuth 2.0: an OAuth 2.0 app of your own in the Atlassian developer console. Enter its client id and secret as a custom service under Site administration > Server > OAuth 2 services. The steps are described in docs/connect-confluence.md of the plugin.
+
 ### First sync with a test course
 
 1. Create a service account and an API token at Atlassian. The account needs a Confluence licence and the right to create spaces.

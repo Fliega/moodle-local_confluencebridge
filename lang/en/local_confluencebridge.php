@@ -40,6 +40,7 @@ $string['authtype_help'] = '**E-mail and API token** is the quickest way to star
 $string['autocreate'] = 'Create automatically';
 $string['autocreate_help'] = 'When ticked, the space and page are created as soon as a course in scope is created. When not ticked, only courses that already have a link, or that a teacher syncs by hand, are handled.';
 $string['backtocourse'] = 'Back to the Confluence panel';
+$string['cachedef_pagecontent'] = 'Content of Confluence pages shown in Moodle';
 $string['cloudid'] = 'Cloud ID';
 $string['cloudid_help'] = 'The id of the site, needed for OAuth. Open https://YOUR-SITE.atlassian.net/_edge/tenant_info in a browser and copy the cloudId value.';
 $string['confirmdeletesite'] = 'Delete the site "{$a}"? Courses already linked to it keep their Confluence content, but Moodle will stop updating it.';

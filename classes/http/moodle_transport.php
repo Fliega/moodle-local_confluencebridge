@@ -50,7 +50,7 @@ class moodle_transport implements transport {
             $raw = $curl->post($url, $body ?? '', $options);
         }
         if ($curl->get_errno()) {
-            throw new api_exception('Network error: ' . $curl->error);
+            throw new api_exception(get_string('api_network', 'local_confluencebridge', $curl->error));
         }
         $info = $curl->get_info();
         $responseheaders = [];

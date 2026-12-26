@@ -742,4 +742,19 @@ final class sync_manager_test extends \advanced_testcase {
         $this->assertSame('ok', sync_manager::run($course->id)['status']);
         $this->assertSame([], $this->permissions);
     }
+
+    /**
+     * Messages of a sync come from the language file.
+     */
+    public function test_messages(): void {
+        $course = $this->getDataGenerator()->create_course(['shortname' => 'C9', 'fullname' => 'A & B']);
+        $this->assertSame([get_string('sync_norule', 'local_confluencebridge')], sync_manager::run((int) $course->id)['messages']);
+        $this->make_rule();
+        $key = 'M' . $course->id;
+        set_config('dryrun', 1, 'local_confluencebridge');
+        $this->assertSame(
+            [get_string('sync_createspacedry', 'local_confluencebridge', ['key' => $key, 'name' => 'A & B'])],
+            sync_manager::run((int) $course->id)['messages']
+        );
+    }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4 (alpha)
+
+- The cache of page contents has a name on the cache administration page of Moodle.
+- Messages of the sync, of Confluence and about the role map come from the language file and can be translated.
+
 ## 0.1.3 (alpha)
 
 - Rules can be saved again when fields are hidden for the chosen settings. The page ended with an error before.

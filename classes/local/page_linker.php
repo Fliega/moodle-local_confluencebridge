@@ -83,7 +83,7 @@ class page_linker {
         logger::log(
             'linkpage',
             logger::OK,
-            "Linked page {$record->pageid} ({$record->title})",
+            get_string('sync_pagelinked', 'local_confluencebridge', ['id' => $record->pageid, 'title' => $record->title]),
             $courseid,
             (int) $site->id,
             $userid

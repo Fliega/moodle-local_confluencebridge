@@ -73,11 +73,11 @@ class sync_manager {
         global $DB;
         $course = $DB->get_record('course', ['id' => $courseid]);
         if (!$course) {
-            return ['status' => logger::ERROR, 'messages' => ['Course not found.']];
+            return ['status' => logger::ERROR, 'messages' => [get_string('sync_nocourse', 'local_confluencebridge')]];
         }
         $rule = rule_repository::for_course($course);
         if (!$rule) {
-            $messages = ['No rule applies to this course.'];
+            $messages = [get_string('sync_norule', 'local_confluencebridge')];
             $dryrun = (bool) get_config('local_confluencebridge', 'dryrun');
             if ($message = self::take_back($dryrun, $courseid)) {
                 $messages[] = $message;
@@ -87,7 +87,7 @@ class sync_manager {
         }
         $site = site_repository::get((int) $rule['siteid']);
         if (!$site->enabled) {
-            return ['status' => 'skipped', 'messages' => ['The site "' . $site->name . '" is switched off.']];
+            return ['status' => 'skipped', 'messages' => [get_string('sync_siteoff', 'local_confluencebridge', $site->name)]];
         }
         try {
             $manager = new self(
@@ -154,10 +154,10 @@ class sync_manager {
     private static function take_back(bool $dryrun, int $courseid, ?int $keepsiteid = null, ?string $keepspacekey = null): ?string {
         if ($dryrun) {
             $count = grant_store::count_unwanted($courseid, $keepsiteid, $keepspacekey);
-            return $count ? "Dry run: would take back {$count} permission(s) given earlier." : null;
+            return $count ? get_string('sync_takebackdry', 'local_confluencebridge', $count) : null;
         }
         $count = grant_store::release($courseid, $keepsiteid, $keepspacekey);
-        return $count ? "{$count} permission(s) given earlier will be taken back." : null;
+        return $count ? get_string('sync_takeback', 'local_confluencebridge', $count) : null;
     }
 
     /**
@@ -230,7 +230,7 @@ class sync_manager {
         $key = (string) $this->rule['sharedspacekey'];
         $space = $this->client->get_space_by_key($key);
         if (!$space) {
-            throw new api_exception("The space {$key} named in the rule does not exist, or the connected account cannot see it.");
+            throw new api_exception(get_string('sync_nospace', 'local_confluencebridge', $key));
         }
         return $space;
     }
@@ -255,22 +255,21 @@ class sync_manager {
         }
         $key = key_generator::space_key($this->rule['spacekeytemplate'] ?: 'M{id}', $vars);
         if ($this->client->get_space_by_key($key)) {
-            throw new api_exception("A space with the key {$key} already exists and was not created for this course. The plugin "
-                . 'never takes over a space. Change the space key template, or, to connect that space on purpose, let an '
-                . 'administrator add a rule for this course that links to an existing space.');
+            throw new api_exception(get_string('sync_spaceexists', 'local_confluencebridge', $key));
         }
         $name = key_generator::render($this->rule['spacenametemplate'] ?: '{fullname}', $vars);
         if ($this->dryrun) {
-            $this->note("Dry run: would create the space {$key} ({$name}).", logger::DRYRUN);
+            $message = get_string('sync_createspacedry', 'local_confluencebridge', ['key' => $key, 'name' => $name]);
+            $this->note($message, logger::DRYRUN);
             return null;
         }
         $created = $this->client->create_space($key, $name, 'Created by Moodle for course ' . $this->course->shortname);
         // No further request before the space is recorded: if that failed, the next sync would refuse the space.
         $space = isset($created['id'], $created['key']) ? $created : $this->client->get_space_by_key($key);
         if (!$space) {
-            throw new api_exception("The space {$key} was created, but Confluence does not return it.");
+            throw new api_exception(get_string('sync_spacelost', 'local_confluencebridge', $key));
         }
-        $this->note("Created space {$key}.");
+        $this->note(get_string('sync_spacecreated', 'local_confluencebridge', $key));
         return $space;
     }
 
@@ -336,19 +335,23 @@ class sync_manager {
             return;
         }
         if (!$this->course->visible) {
-            $this->note('The course is hidden, so its page is not written.');
+            $this->note(get_string('sync_hiddenpage', 'local_confluencebridge'));
             return;
         }
         $title = key_generator::render($this->rule['pagetitletemplate'] ?: '{fullname} ({shortname})', $vars);
         $body = content_builder::course_page(course_data::collect($this->course, $options), $options);
         $hash = content_builder::hash($title . "\n" . $body);
         if (!empty($link->rootpageid) && $link->contenthash === $hash) {
-            $this->note('Page is up to date.');
+            $this->note(get_string('sync_pagesame', 'local_confluencebridge'));
             return;
         }
         if ($this->dryrun) {
             $this->note(
-                'Dry run: would ' . (empty($link->rootpageid) ? 'create' : 'update') . " the page \"{$title}\".",
+                get_string(
+                    empty($link->rootpageid) ? 'sync_createpagedry' : 'sync_updatepagedry',
+                    'local_confluencebridge',
+                    $title
+                ),
                 logger::DRYRUN
             );
             return;
@@ -359,16 +362,15 @@ class sync_manager {
             $version = (int) ($page['version']['number'] ?? 1);
             $this->client->update_page((string) $link->rootpageid, $title, $body, $version, 'Updated by Moodle');
             $pageid = (string) $link->rootpageid;
-            $this->note("Updated page \"{$title}\".");
+            $this->note(get_string('sync_pageupdated', 'local_confluencebridge', $title));
         } else {
             if ($this->client->find_page_by_title($spaceid, $title)) {
-                throw new api_exception("A page titled \"{$title}\" already exists in the space. The plugin never overwrites "
-                    . 'pages it did not create. Rename that page or change the page title template in the rule.');
+                throw new api_exception(get_string('sync_pageexists', 'local_confluencebridge', $title));
             }
             $parent = $this->rule['linkmode'] === 'sharedspace' ? (string) $this->rule['parentpageid'] : null;
             $page = $this->client->create_page($spaceid, $title, $body, $parent);
             $pageid = (string) $page['id'];
-            $this->note("Created page \"{$title}\".");
+            $this->note(get_string('sync_pagecreated', 'local_confluencebridge', $title));
         }
         $link->rootpageid = $pageid;
         $link->rooturl = $this->site->siteurl . '/wiki/spaces/' . $space['key'] . '/pages/' . $pageid;
@@ -424,7 +426,7 @@ class sync_manager {
     private function sync_permissions(?\stdClass $link, string $spacekey, array $vars): void {
         global $DB;
         if (!$link || empty($link->id)) {
-            $this->note('Dry run: permissions are checked after the link exists.', logger::DRYRUN);
+            $this->note(get_string('sync_permissionslater', 'local_confluencebridge'), logger::DRYRUN);
             return;
         }
         $desired = $this->rule['permmode'] === 'groups' ? $this->desired_for_groups($vars) : $this->desired_for_users($link);
@@ -468,8 +470,11 @@ class sync_manager {
                 $added++;
             } catch (api_exception $e) {
                 $failed++;
-                $this->note("Could not grant {$row['operation']}:{$row['target']} to {$row['subjecttype']} "
-                    . "{$row['identifier']}: " . $e->getMessage(), logger::WARNING);
+                $this->note(get_string('sync_grantfailed', 'local_confluencebridge', [
+                    'permission' => $row['operation'] . ':' . $row['target'],
+                    'subject' => $row['subjecttype'] . ' ' . $row['identifier'],
+                    'problem' => $e->getMessage(),
+                ]), logger::WARNING);
             }
         }
         foreach ($plan['remove'] as $row) {
@@ -482,12 +487,18 @@ class sync_manager {
                 $removed++;
             } catch (api_exception $e) {
                 $failed++;
-                $this->note('Could not remove a permission: ' . $e->getMessage(), logger::WARNING);
+                $this->note(get_string('sync_removefailed', 'local_confluencebridge', $e->getMessage()), logger::WARNING);
             }
         }
-        $prefix = $this->dryrun ? 'Dry run: would change' : 'Changed';
-        $this->note("{$prefix} permissions: +{$added} / -{$removed}, {$plan['keep']} already fine"
-            . ($failed ? ", {$failed} failed" : '') . '.', $this->dryrun ? logger::DRYRUN : logger::OK);
+        $message = get_string($this->dryrun ? 'sync_permissionsdry' : 'sync_permissions', 'local_confluencebridge', [
+            'added' => $added,
+            'removed' => $removed,
+            'kept' => $plan['keep'],
+        ]);
+        if ($failed) {
+            $message .= ' ' . get_string('sync_permissionsfailed', 'local_confluencebridge', $failed);
+        }
+        $this->note($message, $this->dryrun ? logger::DRYRUN : logger::OK);
     }
 
     /**
@@ -516,7 +527,7 @@ class sync_manager {
             }
         }
         if ($waiting) {
-            $this->note('The course is hidden, so ' . count($waiting) . ' user(s) or group(s) get access once it is visible.');
+            $this->note(get_string('sync_waiting', 'local_confluencebridge', count($waiting)));
         }
         return $allowed;
     }
@@ -534,7 +545,7 @@ class sync_manager {
             $groupid = $this->client->find_group_id($name);
             if ($groupid === null || $groupid === '') {
                 $this->note(
-                    "The Confluence group \"{$name}\" does not exist yet, so nothing was granted to it.",
+                    get_string('sync_nogroup', 'local_confluencebridge', $name),
                     logger::WARNING
                 );
                 continue;
@@ -593,8 +604,7 @@ class sync_manager {
             }
         }
         if ($unmatched) {
-            $this->note("{$unmatched} user(s) could not be matched to an Atlassian account and got no access. "
-                . 'They can connect their account from their profile menu, or an admin can add the mapping.', logger::WARNING);
+            $this->note(get_string('sync_unmatched', 'local_confluencebridge', $unmatched), logger::WARNING);
         }
         return $rows;
     }

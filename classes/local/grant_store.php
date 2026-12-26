@@ -198,8 +198,11 @@ class grant_store {
             if (!$site) {
                 $DB->delete_records_list(self::TABLE, 'id', array_column($rows, 'id'));
             } else if (get_config('local_confluencebridge', 'dryrun')) {
-                logger::log('revoke', logger::DRYRUN, 'Dry run: would remove ' . count($rows) .
-                    " permission(s) from the space {$rows[0]->spacekey}.", null, (int) $site->id);
+                $message = get_string('sync_revokedry', 'local_confluencebridge', [
+                    'count' => count($rows),
+                    'space' => $rows[0]->spacekey,
+                ]);
+                logger::log('revoke', logger::DRYRUN, $message, null, (int) $site->id);
             } else if ($site->enabled) {
                 self::revoke_in_space($site, (string) $rows[0]->spacekey, $rows);
             }
@@ -223,12 +226,14 @@ class grant_store {
                 $actual[permission_planner::key($permission)] = $permission;
             }
         } catch (\Throwable $e) {
-            $message = "Could not remove permissions from the space {$spacekey}: " . $e->getMessage();
+            $message = get_string('sync_revokeerror', 'local_confluencebridge', [
+                'space' => $spacekey,
+                'problem' => $e->getMessage(),
+            ]);
             $oldest = min(array_column($rows, 'timereleased'));
             if ($e instanceof api_exception && $e->status === 404 && $oldest < time() - self::GIVE_UP) {
                 $DB->delete_records_list(self::TABLE, 'id', array_column($rows, 'id'));
-                $message .= ' The space was not found for 30 days, so Moodle stops trying. If it still exists, remove the '
-                    . 'permissions there by hand.';
+                $message .= ' ' . get_string('sync_revokegiveup', 'local_confluencebridge');
             }
             logger::log('revoke', logger::WARNING, $message, null, (int) $site->id);
             return;
@@ -251,8 +256,11 @@ class grant_store {
             }
             $DB->delete_records(self::TABLE, ['id' => $row->id]);
         }
-        logger::log('revoke', $failed ? logger::WARNING : logger::OK, "Removed {$removed} permission(s) from the space {$spacekey}"
-            . ($failed ? ", {$failed} failed and will be tried again" : '') . '.', null, (int) $site->id);
+        $message = get_string('sync_revoked', 'local_confluencebridge', ['count' => $removed, 'space' => $spacekey]);
+        if ($failed) {
+            $message .= ' ' . get_string('sync_revokefailed', 'local_confluencebridge', $failed);
+        }
+        logger::log('revoke', $failed ? logger::WARNING : logger::OK, $message, null, (int) $site->id);
     }
 
     /**

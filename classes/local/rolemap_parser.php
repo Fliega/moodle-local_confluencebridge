@@ -44,25 +44,28 @@ class rolemap_parser {
             if ($line === '' || $line[0] === '#') {
                 continue;
             }
-            $label = 'Line ' . ($number + 1) . ': ';
+            $row = $number + 1;
             $parts = array_map('trim', explode(':', $line, 3));
             $role = $parts[0];
             $level = $parts[1] ?? '';
             $group = $parts[2] ?? '';
             if (!preg_match('/^[a-z0-9_]+$/', $role)) {
-                $errors[] = $label . 'the role must be a role short name such as editingteacher or student.';
+                $errors[] = get_string('rolemap_role', 'local_confluencebridge', $row);
                 continue;
             }
             if (!levels::valid($level)) {
-                $errors[] = $label . 'the level must be one of: ' . implode(', ', levels::all()) . '.';
+                $errors[] = get_string('rolemap_level', 'local_confluencebridge', [
+                    'line' => $row,
+                    'levels' => implode(', ', levels::all()),
+                ]);
                 continue;
             }
             if ($permmode === 'groups' && $group === '') {
-                $errors[] = $label . 'groups mode needs a group name as third part (role:level:group).';
+                $errors[] = get_string('rolemap_nogroup', 'local_confluencebridge', $row);
                 continue;
             }
             if ($permmode === 'users' && $group !== '') {
-                $errors[] = $label . 'users mode does not use a group name; remove the third part.';
+                $errors[] = get_string('rolemap_group', 'local_confluencebridge', $row);
                 continue;
             }
             $entries[] = ['role' => $role, 'level' => $level, 'group' => $group];

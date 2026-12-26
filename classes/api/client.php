@@ -90,12 +90,12 @@ class client {
     private function error_from(response $response, string $method, string $path): api_exception {
         $status = $response->status;
         $hint = match (true) {
-            $status === 401 => 'Confluence rejected the credentials (401). Check the e-mail and API token or reconnect OAuth.',
-            $status === 403 => 'The connected account may not do this (403). Check its Confluence permissions.',
-            $status === 404 => 'Not found, or the connected account cannot see it (404).',
-            $status === 429 => 'Confluence is rate limiting us (429). The task will retry later.',
-            $status >= 500 => 'Confluence had a problem on its side (' . $status . ').',
-            default => 'Unexpected answer (' . $status . ').',
+            $status === 401 => get_string('api_401', 'local_confluencebridge'),
+            $status === 403 => get_string('api_403', 'local_confluencebridge'),
+            $status === 404 => get_string('api_404', 'local_confluencebridge'),
+            $status === 429 => get_string('api_429', 'local_confluencebridge'),
+            $status >= 500 => get_string('api_5xx', 'local_confluencebridge', $status),
+            default => get_string('api_other', 'local_confluencebridge', $status),
         };
         $retry = $response->header('retry-after');
         $detail = $method . ' ' . $path . ' -> ' . $status . ' ' . substr($response->body, 0, 500);

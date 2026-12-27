@@ -58,6 +58,7 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
 | What | Command | Passed when |
 |---|---|---|
 | Unit tests | `vendor/bin/phpunit --testsuite local_confluencebridge_testsuite` | no failures |
+| Browser tests | `vendor/bin/behat --config <behat.yml> --tags=@local_confluencebridge` | "6 scenarios (6 passed)" |
 | One test | `vendor/bin/phpunit --filter test_rate_limit` | OK |
 | Tests without Moodle | `php dev/run_pure_tests.php` in the repository | "0 failed" |
 | Code | `moodle-plugin-ci phpcs --max-warnings 0`, also `phplint`, `phpmd`, `phpdoc`, `validate`, `savepoints`, `mustache`, `grunt` | no error, no warning |
@@ -142,6 +143,12 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
 - [ ] TP-54 `page.php?id=<course>&pageid=503` as a student is refused, also with the id of another course.
 - [ ] TP-55 A person who is not enrolled is led to the enrolment page.
 - [ ] TP-56 Panel and page 501 at a width of 390 and 1366 pixels, light and dark. Wide tables scroll inside the page.
+
+- [ ] TP-57 As the teacher, press *Remove link* beside page 501. It is gone from the list, `cbreal4` cannot open it any more by its address, the
+  log names the teacher, and `requests.log` has no new line. The page can be linked again. Auto: `test_unlink`, `confluence.feature`
+- [ ] TP-58 Install a second language and choose it as the teacher. *Sync now*, then let the nightly task run. The page in Confluence has one
+  language, that of the site, and no new version. Force the other language in the course settings and sync: now the page is in this language.
+  Auto: `test_page_does_not_depend_on_the_person`
 
 ## Failures
 

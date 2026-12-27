@@ -68,5 +68,5 @@ Reports from real installations, positive or negative, are welcome.
 ## Adding a feature
 
 New logic goes in `classes/local` as a class with no database or HTTP in it, with a plain test. Wire it into
-`sync_manager` last. New strings go in `dev/gen_lang.py`, which sorts and writes the language file. After adding PHP
-files with the licence marker run `python3 build_headers.py`.
+`sync_manager` last. New strings go in `lang/en/local_confluencebridge.php`, sorted by key. Every PHP file starts with
+the licence header of Moodle.

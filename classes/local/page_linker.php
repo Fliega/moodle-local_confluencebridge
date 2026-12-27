@@ -125,4 +125,31 @@ class page_linker {
         );
         return $record;
     }
+
+    /**
+     * Take a linked page off a course. The page in Confluence stays as it is.
+     *
+     * @param int $courseid Course id.
+     * @param string $pageid Page id in Confluence.
+     * @param int $userid Teacher id.
+     * @return bool Whether the page was linked to the course.
+     */
+    public static function unlink(int $courseid, string $pageid, int $userid): bool {
+        global $DB;
+        $link = self::current_link($courseid);
+        $page = $link ? $DB->get_record('local_confluencebridge_page', ['linkid' => $link->id, 'pageid' => $pageid]) : false;
+        if (!$page) {
+            return false;
+        }
+        $DB->delete_records('local_confluencebridge_page', ['id' => $page->id]);
+        logger::log(
+            'unlinkpage',
+            logger::OK,
+            get_string('sync_pageunlinked', 'local_confluencebridge', ['id' => $page->pageid, 'title' => $page->title]),
+            $courseid,
+            (int) $link->siteid,
+            $userid
+        );
+        return true;
+    }
 }

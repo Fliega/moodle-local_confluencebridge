@@ -25,6 +25,8 @@
 require_once(__DIR__ . '/../../config.php');
 require_once($CFG->libdir . '/adminlib.php');
 
+use local_confluencebridge\local\logger;
+
 admin_externalpage_setup('local_confluencebridge_logs');
 
 $status = optional_param('status', '', PARAM_ALPHA);
@@ -42,13 +44,17 @@ foreach ($rows as $row) {
         new moodle_url('/local/confluencebridge/course.php', ['id' => $row->courseid]),
         (string) $row->courseid
     ) : '';
-    $table->data[] = [userdate($row->timecreated), s($row->status), $course, s($row->action), s($row->message)];
+    $table->data[] = [userdate($row->timecreated), s(logger::label('status', $row->status)), $course,
+        s(logger::label('action', $row->action)), s($row->message)];
 }
 
 echo $output->header();
 echo $output->heading(get_string('page_logs', 'local_confluencebridge'));
 $links = [];
-$filters = ['' => get_string('all'), 'ok' => 'ok', 'warning' => 'warning', 'error' => 'error', 'dryrun' => 'dryrun'];
+$filters = ['' => get_string('all')];
+foreach ([logger::OK, logger::WARNING, logger::ERROR, logger::DRYRUN] as $key) {
+    $filters[$key] = logger::label('status', $key);
+}
 foreach ($filters as $key => $label) {
     $links[] = html_writer::link(new moodle_url($url, ['status' => $key]), $label);
 }

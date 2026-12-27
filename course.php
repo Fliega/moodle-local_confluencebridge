@@ -25,6 +25,7 @@
 require_once(__DIR__ . '/../../config.php');
 
 use local_confluencebridge\form\link_form;
+use local_confluencebridge\local\logger;
 use local_confluencebridge\local\page_linker;
 use local_confluencebridge\local\site_repository;
 use local_confluencebridge\task\sync_course;
@@ -51,6 +52,12 @@ if ($cansync && optional_param('sync', 0, PARAM_BOOL) && confirm_sesskey()) {
     redirect($url, get_string('syncqueued', 'local_confluencebridge'), 0, \core\output\notification::NOTIFY_SUCCESS);
 }
 
+$remove = optional_param('remove', '', PARAM_ALPHANUM);
+if ($canlink && $remove !== '' && confirm_sesskey()) {
+    $removed = page_linker::unlink($courseid, $remove, $USER->id);
+    redirect($url, $removed ? get_string('pageunlinked', 'local_confluencebridge') : '');
+}
+
 $form = null;
 if ($canlink) {
     $form = new link_form($url, ['courseid' => $courseid]);
@@ -68,8 +75,15 @@ $link = page_linker::current_link($courseid);
 $pageurl = function ($pageid) use ($courseid): string {
     return (new moodle_url('/local/confluencebridge/page.php', ['id' => $courseid, 'pageid' => $pageid]))->out(false);
 };
-$panel = ['haslink' => (bool) $link, 'cansync' => $cansync, 'canlink' => $canlink, 'courseid' => $courseid,
-    'sesskey' => sesskey(), 'syncurl' => (new moodle_url($url, ['sync' => 1, 'sesskey' => sesskey()]))->out(false)];
+$panel = [
+    'haslink' => (bool) $link,
+    'cansync' => $cansync,
+    'canlink' => $canlink,
+    'courseid' => $courseid,
+    'courseurl' => $url->out_omit_querystring(),
+    'sesskey' => sesskey(),
+    'syncurl' => (new moodle_url($url, ['sync' => 1, 'sesskey' => sesskey()]))->out(false),
+];
 if ($link) {
     $site = site_repository::get((int) $link->siteid);
     $panel += [
@@ -79,7 +93,7 @@ if ($link) {
         'hasroot' => !empty($link->rootpageid),
         'rooturl' => $link->rooturl,
         'rootviewurl' => !empty($link->rootpageid) ? $pageurl($link->rootpageid) : '',
-        'laststatus' => $link->laststatus,
+        'laststatus' => logger::label('status', $link->laststatus),
         'lastsync' => $link->lastsync ? userdate($link->lastsync) : get_string('never'),
         'lasterror' => $cansync ? (string) $link->lasterror : '',
         'statusok' => $link->laststatus === 'ok',
@@ -91,6 +105,7 @@ if ($link) {
             'title' => $page->title,
             'viewurl' => $pageurl($page->pageid),
             'externalurl' => $page->url,
+            'pageid' => $page->pageid,
         ];
     }
     $panel['haspages'] = !empty($panel['pages']);

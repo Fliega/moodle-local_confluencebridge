@@ -26,6 +26,10 @@ namespace local_confluencebridge\local;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class content_builder {
+    /** @var string[] Words of the page, used when the data brings none in another language. */
+    public const LABELS = ['open' => 'Open the course in Moodle', 'participants' => 'Participants', 'activities' => 'Activities',
+        'announcements' => 'Announcements', 'section' => 'Section', 'activity' => 'Activity', 'type' => 'Type'];
+
     /**
      * Escape text for XML.
      *
@@ -54,29 +58,30 @@ class content_builder {
      *
      * Expected keys in $data: fullname, summary, courseurl, notice, and optionally
      * activities (list of section, name, type, url), participantcount and announcements
-     * (list of subject, date, url).
+     * (list of subject, date, url) and labels (words for the keys of LABELS).
      *
      * @param array $data Course data.
      * @param array $options Switches: activities, participants, announcements (all bool).
      * @return string
      */
     public static function course_page(array $data, array $options = []): string {
+        $labels = array_map([self::class, 'esc'], ($data['labels'] ?? []) + self::LABELS);
         $html = self::info_panel($data['notice'] ?? '');
         $html .= '<h2>' . self::esc($data['fullname'] ?? '') . '</h2>';
         if (!empty($data['summary'])) {
             $html .= '<p>' . nl2br(self::esc($data['summary'])) . '</p>';
         }
         if (!empty($data['courseurl'])) {
-            $html .= '<p><a href="' . self::esc($data['courseurl']) . '">Open the course in Moodle</a></p>';
+            $html .= '<p><a href="' . self::esc($data['courseurl']) . '">' . $labels['open'] . '</a></p>';
         }
         if (!empty($options['participants']) && isset($data['participantcount'])) {
-            $html .= '<p>Participants: ' . (int) $data['participantcount'] . '</p>';
+            $html .= '<p>' . $labels['participants'] . ': ' . (int) $data['participantcount'] . '</p>';
         }
         if (!empty($options['activities']) && !empty($data['activities'])) {
-            $html .= '<h3>Activities</h3>' . self::activities_table($data['activities']);
+            $html .= '<h3>' . $labels['activities'] . '</h3>' . self::activities_table($data['activities'], $data['labels'] ?? []);
         }
         if (!empty($options['announcements']) && !empty($data['announcements'])) {
-            $html .= '<h3>Announcements</h3>' . self::announcements_list($data['announcements']);
+            $html .= '<h3>' . $labels['announcements'] . '</h3>' . self::announcements_list($data['announcements']);
         }
         return $html;
     }
@@ -85,10 +90,13 @@ class content_builder {
      * Table of activities.
      *
      * @param array $activities List of arrays with section, name, type and url.
+     * @param string[] $labels Words for the keys of LABELS.
      * @return string
      */
-    public static function activities_table(array $activities): string {
-        $html = '<table><tbody><tr><th>Section</th><th>Activity</th><th>Type</th></tr>';
+    public static function activities_table(array $activities, array $labels = []): string {
+        $labels = array_map([self::class, 'esc'], $labels + self::LABELS);
+        $html = '<table><tbody><tr><th>' . $labels['section'] . '</th><th>' . $labels['activity'] . '</th><th>' .
+            $labels['type'] . '</th></tr>';
         foreach ($activities as $activity) {
             $name = self::esc($activity['name'] ?? '');
             if (!empty($activity['url'])) {

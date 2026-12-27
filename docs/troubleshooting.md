@@ -19,6 +19,12 @@ Start with *Activity log*. Each message says what Moodle tried and which call fa
 | "The course is hidden, so its page is not written" | Hidden courses are not published | Show the course and sync again |
 | The site form asks for the token again | The site address changed. A stored token is used only for its own address | Paste the token again |
 | "Could not remove permissions from the space" | Confluence could not be reached, or the account is no longer administrator there | Fix the cause. Moodle tries again every night |
+| "Confluence could not be asked for all accounts" | An outage or a request limit during the search for accounts | Nothing to do. People with access keep it and are looked up again. People who have left lose it all the same |
+| "Confluence limits the number of requests (429)" | Many courses were synchronised at once | Nothing to do. The sync goes on after the time Confluence asks for |
+| "The address does not answer like Confluence" | A proxy, a sign-in page or maintenance answered instead | Open the site address from the Moodle server and check the proxy settings of Moodle |
+| "The connected account may not see the permissions of the space ..." | The account is not administrator of the space | Make it administrator of the space. Moodle changes no permission until then |
+| "... are looked up in the next run" | More than 200 people had to be looked up | Nothing to do. The next run follows in a minute |
+| "The page was deleted in Confluence and is written again" | Somebody deleted the page or put it in the trash | Nothing to do. Moodle wrote it again. To stop this, change the rule |
 | Nothing happens after a change | Cron is not running, or dry run is on | Run `php admin/cli/cron.php`, check Settings |
 | Students still have access after unenrolment | Groups mode: the Confluence group still has them | Fix membership in your identity provider |
 | Embedded page shows no images | Attachments are not proxied | Known limitation. Open the page in Confluence |

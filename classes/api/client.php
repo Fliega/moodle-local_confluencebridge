@@ -31,6 +31,14 @@ use local_confluencebridge\http\transport;
 class client {
     /** @var int Never follow more than this many result pages. */
     private const MAX_PAGES = 20;
+    /** @var int Groups are read completely, up to 100,000 of them. */
+    private const MAX_GROUP_PAGES = 500;
+    /** @var int Seconds for which groups of a site are remembered between the courses of a run. */
+    private const GROUPS_LIFETIME = 10 * MINSECS;
+    /** @var array Groups read so far by site address, with "ids" by name in lower case, "page", "complete" and "time". */
+    private static array $groups = [];
+    /** @var bool Whether this client itself began the list of groups. Only such a list tells that a group does not exist. */
+    private bool $groupsread = false;
 
     /** @var connection The site we talk to. */
     private connection $connection;
@@ -61,7 +69,7 @@ class client {
     public function request(string $method, string $path, array $query = [], ?array $json = null): array {
         $url = $this->connection->base_url() . $path;
         if ($query) {
-            $url .= (strpos($path, '?') === false ? '?' : '&') . http_build_query($query);
+            $url .= (strpos($path, '?') === false ? '?' : '&') . http_build_query($query, '', '&');
         }
         $headers = [
             'Authorization' => $this->connection->auth_header(),
@@ -76,7 +84,17 @@ class client {
         if (!$response->ok()) {
             throw $this->error_from($response, $method, $path);
         }
-        return $response->json() ?? [];
+        $data = $response->json();
+        if ($data === null && ($method === 'GET' || trim($response->body) !== '')) {
+            // For example the page of a proxy, a login or a maintenance. It must not pass for "nothing found" or "removed".
+            throw new api_exception(
+                get_string('api_notjson', 'local_confluencebridge'),
+                $response->status,
+                null,
+                $method . ' ' . $path
+            );
+        }
+        return $data ?? [];
     }
 
     /**
@@ -98,7 +116,7 @@ class client {
             default => get_string('api_other', 'local_confluencebridge', $status),
         };
         $retry = $response->header('retry-after');
-        $detail = $method . ' ' . $path . ' -> ' . $status . ' ' . substr($response->body, 0, 500);
+        $detail = $method . ' ' . $path . ' -> ' . $status . ' ' . \core_text::substr(fix_utf8($response->body), 0, 500);
         return new api_exception($hint, $status, $retry !== null ? (int) $retry : null, $detail);
     }
 
@@ -142,7 +160,7 @@ class client {
      */
     public function get_space_by_key(string $key): ?array {
         $data = $this->request('GET', '/wiki/api/v2/spaces', ['keys' => $key, 'limit' => 1]);
-        return $data['results'][0] ?? null;
+        return self::results($data)[0] ?? null;
     }
 
     /**
@@ -255,7 +273,11 @@ class client {
      */
     public function get_space_permissions(string $spacekey): array {
         $data = $this->request('GET', '/wiki/rest/api/space/' . rawurlencode($spacekey), ['expand' => 'permissions']);
-        return self::flatten_permissions($data['permissions'] ?? []);
+        if (!isset($data['permissions'])) {
+            // Confluence leaves them out for accounts that may not see them. That is not the same as a space without permissions.
+            throw new api_exception(get_string('api_nopermissions', 'local_confluencebridge', $spacekey), 403);
+        }
+        return self::flatten_permissions($data['permissions']);
     }
 
     /**
@@ -323,20 +345,66 @@ class client {
      * @return string|null Group id, or null when there is no such group.
      */
     public function find_group_id(string $name): ?string {
-        $start = 0;
-        for ($i = 0; $i < self::MAX_PAGES; $i++) {
-            $data = $this->request('GET', '/wiki/rest/api/group', ['start' => $start, 'limit' => 200]);
-            foreach (($data['results'] ?? []) as $group) {
-                if (strcasecmp((string) ($group['name'] ?? ''), $name) === 0) {
-                    return (string) ($group['id'] ?? '');
-                }
+        $name = \core_text::strtolower($name);
+        $site = $this->connection->base_url();
+        $time = self::$groups[$site]['time'] ?? 0;
+        if (!$this->groupsread && $time > time() - self::GROUPS_LIFETIME) {
+            $id = $this->read_groups($site, $name);
+            if ($id !== null) {
+                return $id;
             }
-            if (empty($data['results']) || count($data['results']) < 200) {
-                break;
-            }
-            $start += 200;
+            // Another course began this list. The group may be new since then, or have moved to a page that was read before.
         }
-        return null;
+        if (!$this->groupsread) {
+            unset(self::$groups[$site]);
+            $this->groupsread = true;
+        }
+        return $this->read_groups($site, $name);
+    }
+
+    /**
+     * Read groups page by page until one is found, and remember them.
+     *
+     * @param string $site Site address.
+     * @param string $name Group name in lower case.
+     * @return string|null Group id.
+     */
+    private function read_groups(string $site, string $name): ?string {
+        $known = self::$groups[$site] ?? ['ids' => [], 'page' => 0, 'complete' => false, 'time' => time()];
+        while (!isset($known['ids'][$name]) && !$known['complete']) {
+            $data = $this->request('GET', '/wiki/rest/api/group', ['start' => $known['page'] * 200, 'limit' => 200]);
+            $results = self::results($data);
+            foreach ($results as $group) {
+                $known['ids'] += [\core_text::strtolower((string) ($group['name'] ?? '')) => (string) ($group['id'] ?? '')];
+            }
+            $known['page']++;
+            $known['complete'] = count($results) < 200 || $known['page'] >= self::MAX_GROUP_PAGES;
+            self::$groups[$site] = $known;
+        }
+        return $known['ids'][$name] ?? null;
+    }
+
+    /**
+     * Forget the groups of all sites.
+     *
+     * @return void
+     */
+    public static function forget_groups(): void {
+        self::$groups = [];
+    }
+
+    /**
+     * The list in an answer. An answer without one says nothing about what exists.
+     *
+     * @param array $data Decoded answer.
+     * @return array
+     * @throws api_exception
+     */
+    private static function results(array $data): array {
+        if (!isset($data['results']) || !is_array($data['results'])) {
+            throw new api_exception(get_string('api_notjson', 'local_confluencebridge'), 200);
+        }
+        return $data['results'];
     }
 
     /**
@@ -355,7 +423,7 @@ class client {
             'cql' => 'user.fullname ~ "' . str_replace('"', '', $fullname) . '"',
             'limit' => 25,
         ]);
-        foreach (($data['results'] ?? []) as $hit) {
+        foreach (self::results($data) as $hit) {
             $user = $hit['user'] ?? [];
             if (!empty($user['email']) && strcasecmp($user['email'], $email) === 0 && !empty($user['accountId'])) {
                 return (string) $user['accountId'];

@@ -39,6 +39,7 @@ class site_repository {
      * @return void
      */
     public static function set_transport(?transport $transport): void {
+        client::forget_groups();
         self::$transport = $transport;
     }
 
@@ -87,7 +88,23 @@ class site_repository {
         global $DB;
         $DB->delete_records('local_confluencebridge_account', ['siteid' => $id]);
         $DB->delete_records(grant_store::TABLE, ['siteid' => $id]);
+        // Without the site, the panel of a connected course could not be opened any more.
+        self::delete_links('siteid = ?', [$id]);
         $DB->delete_records('local_confluencebridge_site', ['id' => $id]);
+    }
+
+    /**
+     * Removes connections of courses and the pages linked in them.
+     *
+     * @param string $select Condition for the table of connections.
+     * @param array $params Its values.
+     * @return void
+     */
+    public static function delete_links(string $select, array $params = []): void {
+        global $DB;
+        $pages = "linkid IN (SELECT id FROM {local_confluencebridge_link} WHERE $select)";
+        $DB->delete_records_select('local_confluencebridge_page', $pages, $params);
+        $DB->delete_records_select('local_confluencebridge_link', $select, $params);
     }
 
     /**

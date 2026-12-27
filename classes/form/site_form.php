@@ -39,7 +39,7 @@ class site_form extends \moodleform {
         $mform->setType('id', PARAM_INT);
 
         $mform->addElement('text', 'name', get_string('sitename', 'local_confluencebridge'), ['size' => 40]);
-        $mform->setType('name', PARAM_TEXT);
+        $mform->setType('name', PARAM_RAW_TRIMMED);
         $mform->addRule('name', null, 'required', null, 'client');
 
         $mform->addElement('text', 'siteurl', get_string('siteurl', 'local_confluencebridge'), ['size' => 50]);

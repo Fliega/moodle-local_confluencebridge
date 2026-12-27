@@ -30,6 +30,9 @@ From the Moodle root, after setting up
 vendor/bin/phpunit --testsuite local_confluencebridge_testsuite
 ```
 
+The [test plan](docs/TEST_PLAN.md) has the cases for a check by hand, a stand-in for Confluence, and the real test. Add a
+case for every fault you repair.
+
 ## License
 
 Contributions are accepted under the GNU General Public License v3 or later, the license of this project.

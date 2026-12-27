@@ -65,4 +65,27 @@ final class upgrade_test extends \advanced_testcase {
         $shared = $DB->get_record('local_confluencebridge_grant', ['id' => $grants['sharedspace']]);
         $this->assertEquals([7, 'ALLCOURSES', 0], [$shared->courseid, $shared->spacekey, $shared->userid]);
     }
+
+    /**
+     * Connections of deleted sites are removed, also when the step runs again.
+     */
+    public function test_connections_of_deleted_sites(): void {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/upgradelib.php');
+        require_once(__DIR__ . '/../db/upgrade.php');
+        $this->resetAfterTest();
+        $siteid = $DB->insert_record('local_confluencebridge_site', (object) [
+            'name' => 'A', 'siteurl' => 'https://a.atlassian.net', 'secret' => '']);
+        foreach ([$siteid, $siteid + 1] as $id) {
+            $linkid = $DB->insert_record('local_confluencebridge_link', (object) ['courseid' => 7, 'siteid' => $id]);
+            $DB->insert_record('local_confluencebridge_page', (object) [
+                'linkid' => $linkid, 'pageid' => '5', 'title' => 'x', 'addedby' => 2]);
+        }
+        for ($i = 0; $i < 2; $i++) {
+            set_config('version', 2026122600, 'local_confluencebridge');
+            $this->assertTrue(xmldb_local_confluencebridge_upgrade(2026122600));
+            $this->assertEquals([$siteid], $DB->get_fieldset_select('local_confluencebridge_link', 'siteid', '1 = 1'));
+            $this->assertSame(1, $DB->count_records('local_confluencebridge_page'));
+        }
+    }
 }

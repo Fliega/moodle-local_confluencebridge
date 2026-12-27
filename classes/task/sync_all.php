@@ -55,6 +55,7 @@ class sync_all extends \core\task\scheduled_task {
             }
         }
         $courses->close();
+        grant_store::release_deleted_courses();
         if (grant_store::has_released()) {
             revoke_access::queue();
         }

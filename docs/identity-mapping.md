@@ -37,8 +37,8 @@ Both belong to the Confluence site, because each site can use a different method
 The e-mail lookup is the less reliable method. It searches Confluence for the full name of the person and compares the
 e-mail addresses of the results. Atlassian lets each person decide who sees their address, so the lookup succeeds only
 when the address is visible to the connected account and matches exactly. Otherwise the person gets no access, and the
-log shows how many people could not be matched. At most 200 lookups are made per sync. Fields with account ids do not
-have these limits.
+log shows how many people could not be matched. At most 200 lookups are made per run; the next run follows a minute
+later and goes on with the others. Fields with account ids do not have these limits.
 
 ## How to get account ids into Moodle
 
@@ -54,7 +54,12 @@ An account id looks like `5b10a2844c20165700ede21g` or `712020:1c0a…`. You can
 With an OAuth site, people can press **Connect my Atlassian account** in their Moodle preferences. Moodle reads their
 account id from Atlassian's `/me` endpoint and stores it as a *connected* match. This wins over everything else and it
 is never replaced by the automatic matching. Each person has to do this once, so it suits teachers better than large
-numbers of students.
+numbers of students. The sign-in at Atlassian is only used to read the account id and is not kept.
+
+**Disconnect** on the same page removes the match and queues a sync of the person's courses, so the access given to that
+account is taken back within minutes. After that the profile field decides again. If it leads to an account, that account
+gets the access, even if it is the one that was just disconnected; the page says so before people disconnect. To keep a
+person out for good, clear their field, or do not give their role access in the rule.
 
 ## Order of precedence
 

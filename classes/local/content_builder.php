@@ -33,6 +33,8 @@ class content_builder {
      * @return string
      */
     public static function esc(string $text): string {
+        // Control characters, for example from a word processor, are not allowed in XML: Confluence would refuse the whole page.
+        $text = preg_replace('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', '', fix_utf8($text));
         return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
     }
 

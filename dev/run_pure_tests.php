@@ -30,6 +30,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 define('MOODLE_INTERNAL', true);
+define('MINSECS', 60);
 error_reporting(E_ALL);
 set_error_handler(function ($no, $str, $file, $line) {
     throw new ErrorException($str, 0, $no, $file, $line);
@@ -43,11 +44,35 @@ class moodle_exception extends Exception {
     }
 }
 
+function get_string($id, $component = '', $a = null) {
+    static $string = [];
+    if (!$string) {
+        require(dirname(__DIR__) . '/lang/en/local_confluencebridge.php');
+    }
+    $values = ['{$a}' => is_scalar($a) ? $a : ''];
+    foreach (is_scalar($a) ? [] : (array) $a as $name => $value) {
+        $values['{$a->' . $name . '}'] = $value;
+    }
+    return strtr($string[$id], $values);
+}
+
+function fix_utf8($text) {
+    return mb_scrub(str_replace("\0", '', $text), 'UTF-8');
+}
+
+class core_text {
+    public static function __callStatic($name, $arguments) {
+        return ('mb_' . $name)(...$arguments);
+    }
+}
+
 class AssertionFailed extends Exception {
 }
 
 abstract class basic_testcase {
     protected ?string $expected = null;
+    protected function setUp(): void {
+    }
     public static function setUpBeforeClass(): void {
     }
     protected function fail(string $m = ''): void {
@@ -134,7 +159,9 @@ foreach (glob(dirname(__DIR__) . '/tests/*_test.php') as $file) {
             continue;
         }
         try {
-            (new $class())->$method();
+            $test = new $class();
+            (fn() => $this->setUp())->call($test);
+            $test->$method();
             $pass++;
         } catch (Throwable $e) {
             $fail++;

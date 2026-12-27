@@ -28,6 +28,7 @@
 require_once(__DIR__ . '/../../config.php');
 
 use local_confluencebridge\api\api_exception;
+use local_confluencebridge\local\page_linker;
 use local_confluencebridge\local\page_reader;
 use local_confluencebridge\local\scope_guard;
 
@@ -39,7 +40,10 @@ require_login($course);
 $context = context_course::instance($courseid);
 require_capability('local/confluencebridge:viewpages', $context);
 
-$link = $DB->get_record('local_confluencebridge_link', ['courseid' => $courseid], '*', MUST_EXIST);
+$link = page_linker::current_link($courseid);
+if (!$link) {
+    throw new moodle_exception('error_nolink', 'local_confluencebridge');
+}
 $linked = $DB->get_fieldset_select('local_confluencebridge_page', 'pageid', 'linkid = ?', [$link->id]);
 if (!scope_guard::page_allowed($pageid, $link->rootpageid, $linked)) {
     throw new moodle_exception('error_pagenotlinked', 'local_confluencebridge');
@@ -49,6 +53,8 @@ $PAGE->set_context($context);
 $PAGE->set_course($course);
 $PAGE->set_pagelayout('incourse');
 
+// Confluence can take long to answer: other pages of the same person must not wait for it.
+\core\session\manager::write_close();
 try {
     $page = page_reader::read($link, $pageid);
 } catch (moodle_exception $e) {

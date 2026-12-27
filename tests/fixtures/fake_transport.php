@@ -31,6 +31,10 @@ use local_confluencebridge\http\transport;
 class fake_transport implements transport {
     /** @var array Recorded requests: method, url, headers, body. */
     public array $requests = [];
+    /** @var callable|null Called with every request before it is answered. */
+    public $before = null;
+    /** @var callable|null Called with every request and its answer, returns the answer that arrives. */
+    public $after = null;
     /** @var array Canned answers: [pattern, response|callable]. */
     private array $routes = [];
 
@@ -62,6 +66,22 @@ class fake_transport implements transport {
     public function request(string $method, string $url, array $headers, ?string $body, int $timeout = 20): response {
         $request = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
         $this->requests[] = $request;
+        if ($this->before) {
+            ($this->before)($request);
+        }
+        $answer = $this->answer($method, $url, $request);
+        return $this->after ? ($this->after)($request, $answer) : $answer;
+    }
+
+    /**
+     * The canned answer for a request.
+     *
+     * @param string $method HTTP method.
+     * @param string $url Address.
+     * @param array $request The request as it is remembered.
+     * @return response
+     */
+    private function answer(string $method, string $url, array $request): response {
         $path = (string) parse_url($url, PHP_URL_PATH);
         $query = parse_url($url, PHP_URL_QUERY);
         $target = $path . ($query ? '?' . $query : '');

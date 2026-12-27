@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.1.5 (alpha) - 2026-12-27
+
+Permissions and sync:
+
+- An answer that is not from Confluence, such as the maintenance page of a proxy, counted as "nothing found". *Test connection* said that
+  everything works, and when somebody left a course at that moment, their access stayed in Confluence for good, because Moodle forgot that it
+  had given it. Such an answer is an error now, the permissions stay on the list and are taken back by the next run. The same applies when
+  Confluence does not show the permissions of a space to the account.
+- When such a page, a "not found" or an outage answered the request to take back a permission or to give one, Moodle lost track of the
+  permission, and the person kept access for good. Moodle records a permission before it asks for it now, and forgets it only when Confluence
+  no longer lists it.
+- One lasting problem, for example with the search for a single account or with one new person, kept everybody in the space who had left,
+  every night again. Access is taken back first now. Only wrong credentials, a request limit or three failures in a row stop the work.
+- People whose account has to be looked up again, for example after a new e-mail address, lost their access until they were found. They keep
+  what belongs to their role until there is an answer. The same applies to groups while the groups cannot be read.
+- When a course was deleted while its sync was running, the permissions given after that moment stayed in Confluence. The nightly task takes
+  them back now.
+- A task that failed for good no longer keeps later syncs of the same course from running for weeks, or, on Moodle 4.5, permissions from
+  being taken back.
+- On Moodle 4.5, Confluence received only the first value of requests with several, such as the search for a space or the number of entries per
+  page. The others were joined with `&amp;` and were not recognised.
+- Two syncs of the same course no longer run at the same time, and a change during a running sync is no longer left to the nightly task.
+- A group behind the first 4,000 groups was reported as missing, and its access was removed. Groups are read up to the one that is needed now, and
+  not again for every course.
+- When Confluence limits the number of requests or does not answer repeatedly, the sync stops instead of sending all other requests as well. It goes on by
+  itself after the time Confluence asks for.
+- In courses with more than 200 people without a known account, the later ones were reported as unmatched and never looked up. The next run,
+  a minute later, goes on with them, also when the course page fails.
+- Courses with very long names can be connected. Their sync always ended with an error.
+- A course page that somebody deleted in Confluence is written again. Before, every later sync of the course failed.
+- Control characters in a course description no longer make Confluence refuse the page.
+- An error message with letters such as umlauts could stop the sync before the error was written to the log.
+
+Pages in Moodle:
+
+- *Connect my Atlassian account* sent people to a page that asked them to log out, and connected nothing. It works now.
+- *Disconnect* only removed the entry and would have connected the same account again at once. An account is only connected after pressing the
+  button now, the sign-in at Atlassian is not kept, and the courses of the person are synchronised soon, which takes the access back. The page
+  says whether Moodle can still find an account by a profile field.
+- The Confluence panel of a course no longer fails after its Confluence site was deleted, or after the course moved to another site. The
+  upgrade removes connections that belong to deleted sites.
+- Links between Confluence pages lead to Confluence, also in pages that are shown in Moodle.
+- Addresses such as `/wiki/pages/viewpage.action?pageId=123` can be linked.
+- While Confluence is slow, other Moodle pages of the same person no longer wait for it.
+- Names of sites and rules such as "p<0.05" are kept.
+
 ## 0.1.4 (alpha)
 
 - The cache of page contents has a name on the cache administration page of Moodle.

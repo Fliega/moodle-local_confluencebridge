@@ -37,6 +37,9 @@ class grant_store {
     /** @var int Seconds after which a space that cannot be found is taken as deleted. */
     private const GIVE_UP = 30 * DAYSECS;
 
+    /** @var int Seconds in which Confluence may still carry out a request whose answer got lost. */
+    public const LATE = HOURSECS;
+
     /**
      * Condition for the permissions of a course that are in use, except those in the space to keep.
      *
@@ -91,6 +94,21 @@ class grant_store {
             revoke_access::queue();
         }
         return $count;
+    }
+
+    /**
+     * Give up the permissions of courses that no longer exist. A sync that was running when its course was deleted records
+     * more of them afterwards.
+     *
+     * @return void
+     */
+    public static function release_deleted_courses(): void {
+        global $DB;
+        $select = 'timereleased = 0 AND NOT EXISTS (SELECT 1 FROM {course} c WHERE c.id = {' . self::TABLE . '}.courseid)';
+        $courseids = $DB->get_fieldset_select(self::TABLE, 'DISTINCT courseid', $select);
+        foreach ($courseids as $courseid) {
+            self::release((int) $courseid);
+        }
     }
 
     /**
@@ -149,6 +167,18 @@ class grant_store {
     }
 
     /**
+     * Forget a permission that Confluence has refused to give.
+     *
+     * @param \stdClass $link Link row.
+     * @param array $row Permission.
+     * @return void
+     */
+    public static function forget(\stdClass $link, array $row): void {
+        global $DB;
+        $DB->delete_records(self::TABLE, self::fields($row) + ['linkid' => $link->id, 'timereleased' => 0]);
+    }
+
+    /**
      * Keys of all permissions in a space that Moodle gave, for any course.
      *
      * @param int $siteid Site id.
@@ -174,26 +204,34 @@ class grant_store {
      * @throws api_exception
      */
     public static function remove(client $client, \stdClass $link, array $row): void {
-        global $DB;
         $select = 'siteid = :siteid AND spacekey = :spacekey AND timereleased = 0 AND linkid <> :linkid';
         if (!self::in_use($select, ['siteid' => $link->siteid, 'spacekey' => $link->spacekey, 'linkid' => $link->id], $row)) {
-            self::remove_from_space($client, (string) $link->spacekey, (string) $row['id']);
+            self::remove_from_space($client, (string) $link->spacekey, $row);
         }
-        $DB->delete_records(self::TABLE, self::fields($row) + ['linkid' => $link->id, 'timereleased' => 0]);
+        self::forget($link, $row);
     }
 
     /**
      * Remove all released permissions from Confluence. What fails is tried again the next time.
      *
-     * @return void
+     * @return int Seconds after which the rest should follow because Confluence limits the number of requests, otherwise 0.
      */
-    public static function revoke_released(): void {
+    public static function revoke_released(): int {
         global $DB;
+        $wait = 0;
+        $guards = [];
+        $stopped = [];
         $spaces = [];
         foreach ($DB->get_records_select(self::TABLE, 'timereleased > 0', null, 'id') as $row) {
             $spaces[$row->siteid . '|' . $row->spacekey][] = $row;
         }
+        // Another order every time, so that lasting failures do not always stand before the same others.
+        shuffle($spaces);
         foreach ($spaces as $rows) {
+            $siteid = $rows[0]->siteid;
+            if (isset($stopped[$siteid])) {
+                continue;
+            }
             $site = $DB->get_record('local_confluencebridge_site', ['id' => $rows[0]->siteid]);
             if (!$site) {
                 $DB->delete_records_list(self::TABLE, 'id', array_column($rows, 'id'));
@@ -204,9 +242,15 @@ class grant_store {
                 ]);
                 logger::log('revoke', logger::DRYRUN, $message, null, (int) $site->id);
             } else if ($site->enabled) {
-                self::revoke_in_space($site, (string) $rows[0]->spacekey, $rows);
+                $guards[$siteid] ??= new outage_guard();
+                $problem = self::revoke_in_space($site, (string) $rows[0]->spacekey, $rows, $guards[$siteid]);
+                if ($problem) {
+                    $stopped[$siteid] = true;
+                    $wait = max($wait, $problem->status === 429 ? $problem->wait() : 0);
+                }
             }
         }
+        return $wait;
     }
 
     /**
@@ -215,9 +259,15 @@ class grant_store {
      * @param \stdClass $site Site row.
      * @param string $spacekey Space key.
      * @param \stdClass[] $rows Released rows of this space.
-     * @return void
+     * @param outage_guard $guard Failures of the whole site.
+     * @return api_exception|null The problem that also stops the work for the other spaces of the site.
      */
-    private static function revoke_in_space(\stdClass $site, string $spacekey, array $rows): void {
+    private static function revoke_in_space(
+        \stdClass $site,
+        string $spacekey,
+        array $rows,
+        outage_guard $guard
+    ): ?api_exception {
         global $DB;
         $actual = [];
         try {
@@ -225,6 +275,7 @@ class grant_store {
             foreach ($client->get_space_permissions($spacekey) as $permission) {
                 $actual[permission_planner::key($permission)] = $permission;
             }
+            $guard->answered();
         } catch (\Throwable $e) {
             $message = get_string('sync_revokeerror', 'local_confluencebridge', [
                 'space' => $spacekey,
@@ -236,20 +287,34 @@ class grant_store {
                 $message .= ' ' . get_string('sync_revokegiveup', 'local_confluencebridge');
             }
             logger::log('revoke', logger::WARNING, $message, null, (int) $site->id);
-            return;
+            return $e instanceof api_exception && $guard->stops($e) ? $e : null;
         }
         $removed = $failed = 0;
-        foreach ($rows as $row) {
+        $problem = null;
+        $gone = [];
+        shuffle($rows);
+        foreach ($rows as $done => $row) {
             $permission = (array) $row;
             $key = permission_planner::key($permission);
             $select = 'siteid = :siteid AND spacekey = :spacekey AND timereleased = 0';
             $wanted = self::in_use($select, ['siteid' => $site->id, 'spacekey' => $spacekey], $permission);
+            if (!isset($actual[$key]) && !isset($gone[$key]) && !$wanted && $row->timecreated >= time() - self::LATE) {
+                // Its request may still be carried out. The nightly task looks again.
+                continue;
+            }
             if (isset($actual[$key]) && !$wanted) {
                 try {
-                    self::remove_from_space($client, $spacekey, (string) $actual[$key]['id']);
+                    self::remove_from_space($client, $spacekey, $actual[$key]);
+                    $guard->answered();
                     unset($actual[$key]);
+                    $gone[$key] = true;
                     $removed++;
                 } catch (api_exception $e) {
+                    if ($guard->stops($e)) {
+                        $failed += count($rows) - $done;
+                        $problem = $e;
+                        break;
+                    }
                     $failed++;
                     continue;
                 }
@@ -261,6 +326,7 @@ class grant_store {
             $message .= ' ' . get_string('sync_revokefailed', 'local_confluencebridge', $failed);
         }
         logger::log('revoke', $failed ? logger::WARNING : logger::OK, $message, null, (int) $site->id);
+        return $problem;
     }
 
     /**
@@ -268,15 +334,20 @@ class grant_store {
      *
      * @param client $client API client.
      * @param string $spacekey Space key.
-     * @param string $permissionid Permission id.
+     * @param array $row Permission as Confluence lists it.
      * @return void
      * @throws api_exception
      */
-    private static function remove_from_space(client $client, string $spacekey, string $permissionid): void {
+    private static function remove_from_space(client $client, string $spacekey, array $row): void {
         try {
-            $client->remove_space_permission($spacekey, $permissionid);
+            $client->remove_space_permission($spacekey, (string) $row['id']);
         } catch (api_exception $e) {
             if ($e->status !== 404) {
+                throw $e;
+            }
+            // The account may also have lost its view of the space, so look whether the permission is really gone.
+            $left = array_map([permission_planner::class, 'key'], $client->get_space_permissions($spacekey));
+            if (in_array(permission_planner::key($row), $left, true)) {
                 throw $e;
             }
         }

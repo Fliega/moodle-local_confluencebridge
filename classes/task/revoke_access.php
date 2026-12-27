@@ -17,6 +17,7 @@
 namespace local_confluencebridge\task;
 
 use local_confluencebridge\local\grant_store;
+use local_confluencebridge\local\waiting_tasks;
 
 /**
  * Ad hoc task: remove permissions from Confluence that belong to a deleted course, a former rule or a former space.
@@ -26,17 +27,30 @@ use local_confluencebridge\local\grant_store;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class revoke_access extends \core\task\adhoc_task {
+    /** @var int After so many runs in a row, the rest waits for the nightly task. */
+    private const MAX_ATTEMPTS = 50;
+
     /**
-     * Queue the task, once. If one is already waiting nothing is added.
+     * Queue the task, once. If one is already waiting nothing is added, also when it waits for the end of a request limit. One
+     * that is running does not count, because it may have read the list before.
      *
      * @return void
      */
     public static function queue(): void {
-        \core\task\manager::queue_adhoc_task(new self(), true);
+        if (!waiting_tasks::exist(self::class)) {
+            \core\task\manager::queue_adhoc_task(new self());
+        }
     }
 
     #[\Override]
     public function execute() {
-        grant_store::revoke_released();
+        $attempt = (int) ($this->get_custom_data()->attempt ?? 0) + 1;
+        $wait = grant_store::revoke_released();
+        if ($wait && $attempt <= self::MAX_ATTEMPTS && !waiting_tasks::exist(self::class)) {
+            $task = new self();
+            $task->set_custom_data(['attempt' => $attempt]);
+            $task->set_next_run_time(time() + $wait);
+            \core\task\manager::queue_adhoc_task($task);
+        }
     }
 }

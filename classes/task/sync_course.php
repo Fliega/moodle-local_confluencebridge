@@ -17,6 +17,7 @@
 namespace local_confluencebridge\task;
 
 use local_confluencebridge\local\sync_manager;
+use local_confluencebridge\local\waiting_tasks;
 
 /**
  * Ad hoc task: sync one course. Queued by events, the nightly task and the "Sync now" button.
@@ -26,27 +27,70 @@ use local_confluencebridge\local\sync_manager;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class sync_course extends \core\task\adhoc_task {
+    /** @var int After so many runs in a row, the rest waits for the nightly task. */
+    private const MAX_ATTEMPTS = 50;
+
     /**
-     * Queue a sync for a course, once. If one is already waiting nothing is added.
+     * Queue a sync for a course, once. If one is already waiting nothing is added. One that is running does not count, because
+     * it may have read the people before the change.
      *
      * @param int $courseid Course id.
      * @param int|null $userid User who asked for it.
      * @return void
      */
     public static function queue(int $courseid, ?int $userid = null): void {
+        if (waiting_tasks::exist(self::class, json_encode(['courseid' => $courseid]), $userid)) {
+            return;
+        }
         $task = new self();
         $task->set_custom_data(['courseid' => $courseid]);
         if ($userid) {
             $task->set_userid($userid);
         }
-        \core\task\manager::queue_adhoc_task($task, true);
+        \core\task\manager::queue_adhoc_task($task);
     }
 
     #[\Override]
     public function execute() {
         $data = $this->get_custom_data();
-        $result = sync_manager::run((int) $data->courseid, $this->get_userid());
-        mtrace('local_confluencebridge course ' . $data->courseid . ': ' . $result['status'] . ' - ' .
+        $courseid = (int) $data->courseid;
+        $after = (int) ($data->after ?? 0);
+        $attempt = (int) ($data->attempt ?? 0);
+        $lock = \core\lock\lock_config::get_lock_factory('local_confluencebridge')->get_lock('sync_' . $courseid, 0, HOURSECS);
+        if (!$lock) {
+            mtrace('local_confluencebridge course ' . $courseid . ': another sync is running, this one follows in a minute.');
+            $this->follow($courseid, $after, $attempt, MINSECS);
+            return;
+        }
+        try {
+            $result = sync_manager::run($courseid, $this->get_userid(), $after);
+        } finally {
+            $lock->release();
+        }
+        if (!empty($result['again']) && $attempt < self::MAX_ATTEMPTS) {
+            $this->follow($courseid, $result['again']['after'], $attempt + 1, $result['again']['delay']);
+        }
+        mtrace('local_confluencebridge course ' . $courseid . ': ' . $result['status'] . ' - ' .
             implode(' | ', $result['messages']));
+    }
+
+    /**
+     * Queue the run that goes on with this one, unless one is waiting already.
+     *
+     * @param int $courseid Course id.
+     * @param int $after Look up accounts of people after this user id.
+     * @param int $attempt Runs so far.
+     * @param int $delay Seconds.
+     * @return void
+     */
+    private function follow(int $courseid, int $after, int $attempt, int $delay): void {
+        if (waiting_tasks::exist(self::class, substr(json_encode(['courseid' => $courseid, 'after' => 0]), 0, -2))) {
+            return;
+        }
+        $task = new self();
+        $task->set_custom_data(['courseid' => $courseid, 'after' => $after, 'attempt' => $attempt]);
+        $task->set_userid($this->get_userid());
+        $task->set_next_run_time(time() + $delay);
+        \core\task\manager::queue_adhoc_task($task);
     }
 }

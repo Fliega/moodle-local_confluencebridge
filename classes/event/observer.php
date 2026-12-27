@@ -71,7 +71,7 @@ class observer {
      * @param int $courseid Course id.
      * @return void
      */
-    private static function queue_if_relevant(int $courseid): void {
+    public static function queue_if_relevant(int $courseid): void {
         global $DB;
         if ($courseid <= SITEID) {
             return;

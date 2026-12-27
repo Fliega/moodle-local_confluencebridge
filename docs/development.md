@@ -13,6 +13,7 @@ classes/privacy     privacy provider
 db/                 tables, capabilities, events, tasks, caches
 templates/          mustache
 tests/              PHPUnit tests, tests/fixtures/fake_transport.php
+tests/fixtures/     fake answers, a stand-in server for Confluence and test data
 dev/                helper scripts, not part of the plugin runtime
 ```
 
@@ -35,6 +36,12 @@ vendor/bin/phpunit --testsuite local_confluencebridge_testsuite
 `tests/fixtures/fake_transport.php` plays back canned Confluence responses and records every request, so tests can
 assert on what would have been sent.
 
+`tests/fixtures/confluence_server.php` is a stand-in for Confluence Cloud that a test site can connect to. The
+[test plan](TEST_PLAN.md) describes how to start it, how to create a large course, and all cases for a check by hand.
+
+`tests/random_failures_test.php` lets people come and leave while requests fail at random, and compares the permissions in
+the end with those that should exist.
+
 ## CI
 
 `.github/workflows/ci.yml` runs [moodle-plugin-ci](https://moodlehq.github.io/moodle-plugin-ci/) on Moodle 4.5 to 5.3
@@ -53,7 +60,7 @@ site and should be checked first.
 3. **Removing a permission** assumes each permission entry has its own id.
 4. **Group ids** are found through a name lookup. The permission subject needs the id.
 5. **OAuth endpoint parameters** (`audience`, `prompt`, scopes) were taken from Atlassian's documentation, not tried
-   through Moodle's OAuth 2 service.
+   with Atlassian. The personal connection was tried through Moodle's OAuth 2 service with a stand-in for the sign-in.
 6. **Role assignments** are read from the course context only. Roles assigned in a category are not seen.
 
 Reports from real installations, positive or negative, are welcome.

@@ -24,6 +24,10 @@ namespace local_confluencebridge\local;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class key_generator {
+    /** @var int Confluence takes names of spaces up to this length. */
+    public const MAX_NAME = 200;
+    /** @var int Confluence takes titles of pages up to this length. */
+    public const MAX_TITLE = 255;
     /** @var int Longest space key we create. */
     public const MAX_KEY = 25;
 
@@ -42,6 +46,25 @@ class key_generator {
             return array_key_exists($m[1], $vars) ? (string) $vars[$m[1]] : $m[0];
         }, $template);
         return trim((string) $out);
+    }
+
+    /**
+     * Replace {placeholders}, and shorten the full name of the course when the result is too long for Confluence.
+     *
+     * @param string $template Template.
+     * @param array $vars Placeholder => value.
+     * @param int $max Largest number of characters.
+     * @return string
+     */
+    public static function render_name(string $template, array $vars, int $max): string {
+        $name = self::render($template, $vars);
+        $excess = \core_text::strlen($name) - $max;
+        if ($excess > 0 && isset($vars['fullname'])) {
+            $length = max(0, \core_text::strlen($vars['fullname']) - $excess - 3);
+            $vars['fullname'] = trim(\core_text::substr($vars['fullname'], 0, $length)) . '...';
+            $name = self::render($template, $vars);
+        }
+        return \core_text::substr($name, 0, $max);
     }
 
     /**

@@ -54,11 +54,20 @@ class api_exception extends \moodle_exception {
 
     /**
      * Whether the next request would most likely fail as well: no connection, wrong credentials, too many requests or an
-     * outage. The work has to stop then, instead of waiting for each of hundreds of requests.
+     * outage. The outage_guard decides when the work has to stop, instead of waiting for each of hundreds of requests.
      *
      * @return bool
      */
     public function concerns_all(): bool {
-        return in_array($this->status, [0, 200, 401, 429], true) || $this->status >= 500;
+        return in_array($this->status, [401, 429], true) || $this->is_outage();
+    }
+
+    /**
+     * No answer, or one that Confluence itself did not give. The request may have been carried out all the same.
+     *
+     * @return bool
+     */
+    public function is_outage(): bool {
+        return in_array($this->status, [0, 200], true) || $this->status >= 500;
     }
 }

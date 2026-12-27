@@ -33,9 +33,11 @@ require_once($CFG->libdir . '/clilib.php');
 if (empty($CFG->debugdeveloper)) {
     cli_error('Only for test sites: switch on developer debugging first.');
 }
-[$options] = cli_get_params(['port' => 8444, 'cert' => '', 'data' => $CFG->tempdir . '/confluence', 'help' => false]);
+[$options] = cli_get_params(['host' => '127.0.0.1', 'port' => 8444, 'cert' => '', 'data' => $CFG->tempdir . '/confluence',
+    'help' => false]);
 if ($options['help'] || !is_readable($options['cert'])) {
-    cli_writeln('php confluence_server.php --cert=<file with certificate and key> [--port=8444] [--data=<folder>]');
+    cli_writeln('php confluence_server.php --cert=<file with certificate and key> [--host=127.0.0.1]
+        [--port=8444] [--data=<folder>]');
     exit($options['help'] ? 0 : 1);
 }
 check_dir_exists($options['data']);
@@ -61,7 +63,8 @@ function local_confluencebridge_server_data(string $file, ?array $data = null): 
  * Answers a request that shall go wrong.
  *
  * The rules in fail.json look like {"method": "GET", "path": "group", "do": 429, "retry": 90, "after": 10}: from the
- * eleventh matching request on, the answer is 429. "do" is a status, "hang", "html", "broken" or "cut".
+ * eleventh matching request on, the answer is 429. "do" is a status, "hang", "html", "broken" or "cut". With "chance": 20,
+ * only 20 of 100 matching requests go wrong.
  *
  * @param string $method
  * @param string $path
@@ -71,6 +74,9 @@ function local_confluencebridge_server_failure(string $method, string $path): ?a
     $rules = local_confluencebridge_server_data('fail.json');
     foreach ($rules as $i => $rule) {
         if (($rule['method'] ?? $method) !== $method || !str_contains($path, $rule['path'] ?? '')) {
+            continue;
+        }
+        if (mt_rand(1, 100) > ($rule['chance'] ?? 100)) {
             continue;
         }
         if (($rule['after'] ?? 0) > 0) {
@@ -214,11 +220,12 @@ function local_confluencebridge_server_answer(string $method, string $path, arra
 
 $context = stream_context_create(['ssl' => ['local_cert' => $options['cert'], 'verify_peer' => false]]);
 $flags = STREAM_SERVER_BIND | STREAM_SERVER_LISTEN;
-$server = stream_socket_server('tcp://0.0.0.0:' . (int) $options['port'], $errno, $error, $flags, $context);
+$server = stream_socket_server('tcp://' . $options['host'] . ':' . (int) $options['port'], $errno, $error, $flags, $context);
 if (!$server) {
     cli_error($error);
 }
-cli_writeln('Listening on port ' . (int) $options['port'] . ', data in ' . $options['data'] . '. Stop with Ctrl+C.');
+$address = $options['host'] . ':' . (int) $options['port'];
+cli_writeln('Listening on ' . $address . ', data in ' . $options['data'] . '. Stop with Ctrl+C.');
 while (true) {
     $connection = @stream_socket_accept($server, 3600);
     if (!$connection) {

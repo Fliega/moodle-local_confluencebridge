@@ -39,6 +39,9 @@ assert on what would have been sent.
 `tests/fixtures/confluence_server.php` is a stand-in for Confluence Cloud that a test site can connect to. The
 [test plan](TEST_PLAN.md) describes how to start it, how to create a large course, and all cases for a check by hand.
 
+`tests/random_failures_test.php` lets people come and leave while requests fail at random, and compares the permissions in
+the end with those that should exist.
+
 ## CI
 
 `.github/workflows/ci.yml` runs [moodle-plugin-ci](https://moodlehq.github.io/moodle-plugin-ci/) on Moodle 4.5 to 5.3

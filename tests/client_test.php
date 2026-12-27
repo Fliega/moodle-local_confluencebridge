@@ -33,6 +33,12 @@ use local_confluencebridge\http\response;
  * @covers     \local_confluencebridge\http\response
  */
 final class client_test extends \basic_testcase {
+    #[\Override]
+    protected function setUp(): void {
+        parent::setUp();
+        client::forget_groups();
+    }
+
     /**
      * Load the fake transport.
      */
@@ -271,6 +277,51 @@ final class client_test extends \basic_testcase {
         $this->assertSame('id4499', $client->find_group_id('group 4499'));
         $this->assertNull($client->find_group_id('group 4500'));
         $this->assertCount(23, $fake->sent('GET'));
+    }
+
+    /**
+     * Groups are read up to the one that is needed. Other courses of the run use them too, but look again for a missing one.
+     */
+    public function test_groups_are_read_once_for_all_courses(): void {
+        $count = 1000;
+        $fake = (new fake_transport())->on('GET /wiki/rest/api/group', function (array $request) use (&$count) {
+            parse_str(parse_url($request['url'], PHP_URL_QUERY), $query);
+            $results = [];
+            for ($i = $query['start']; $i < min($count, $query['start'] + 200); $i++) {
+                $results[] = ['name' => "Group $i", 'id' => "id$i"];
+            }
+            return new response(200, json_encode(['results' => $results]));
+        });
+        $this->assertSame('id250', $this->client($fake)->find_group_id('group 250'));
+        $this->assertCount(2, $fake->sent('GET'));
+        $this->assertSame('id100', $this->client($fake)->find_group_id('group 100'));
+        $this->assertCount(2, $fake->sent('GET'));
+        $this->assertSame('id999', $this->client($fake)->find_group_id('group 999'));
+        $this->assertCount(5, $fake->sent('GET'));
+        $this->assertNull($this->client($fake)->find_group_id('group 1000'));
+        $count = 1001;
+        $this->assertSame('id1000', $this->client($fake)->find_group_id('group 1000'));
+    }
+
+    /**
+     * The page of a proxy is an error whatever was asked for. An empty answer is fine where nothing has to be returned.
+     */
+    public function test_unreadable_answers_to_changes(): void {
+        $calls = ['remove_space_permission' => ['ABC', '7'], 'add_space_permission' => ['ABC', 'user', 'a', 'read', 'space'],
+            'update_page' => ['1', 'T', 'B', 1], 'create_page' => ['1', 'T', 'B']];
+        foreach ($calls as $method => $arguments) {
+            $all = fn($body) => (new fake_transport())->on('DELETE /wiki/', new response(200, $body))
+                ->on('POST /wiki/', new response(200, $body))->on('PUT /wiki/', new response(200, $body));
+            foreach (['', "\n", '{}'] as $body) {
+                $this->client($all($body))->$method(...$arguments);
+            }
+            try {
+                $this->client($all('<html>Maintenance</html>'))->$method(...$arguments);
+                $this->fail("expected an exception from {$method}");
+            } catch (api_exception $e) {
+                $this->assertTrue($e->is_outage());
+            }
+        }
     }
 
     /**

@@ -100,14 +100,15 @@ and the alternatives are described in [Design choices](docs/design-choices.md).
 
 ## Quality
 
-Version 0.1.5, 26 December 2026:
+Version 0.1.5, 27 December 2026:
 
 | What | How much |
 | --- | --- |
-| Unit tests | 147 tests with 429 checks on Moodle 5.3 (PostgreSQL and MariaDB) and Moodle 4.5 (PostgreSQL) |
+| Unit tests | 171 tests with 1,196 checks on Moodle 5.3 (PostgreSQL and MariaDB) and Moodle 4.5 (PostgreSQL) |
 | Large course | 300 students with access for each person: 404 requests and 3 seconds for the first sync, 4 requests without changes |
 | Many courses | 128 courses connected in one cron run of 23 seconds, with 2,442 permissions |
 | Failures | Wrong token, no rights, request limit, outage, hanging server, cut and unreadable answers, redirects to other servers |
+| Random failures | 132 runs with 120 to 300 students in which requests failed at random and 1,942 times somebody joined or left: nobody who stayed lost access, and one run without failures made all permissions right |
 | Security | Pages with scripts, frames and event handlers; requests to internal addresses; token searched in all tables, pages and logs |
 | Update | 100,000 connections of 0.1.4 updated in less than a second |
 

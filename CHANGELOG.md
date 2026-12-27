@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.5 (alpha) - 2026-12-26
+## 0.1.5 (alpha) - 2026-12-27
 
 Permissions and sync:
 
@@ -8,11 +8,20 @@ Permissions and sync:
   everything works, and when somebody left a course at that moment, their access stayed in Confluence for good, because Moodle forgot that it
   had given it. Such an answer is an error now, the permissions stay on the list and are taken back by the next run. The same applies when
   Confluence does not show the permissions of a space to the account.
-- A group behind the first 4,000 groups was reported as missing, and its access was removed. All groups are read now.
-- When Confluence limits the number of requests or does not answer, the sync stops instead of sending all other requests as well. It goes on by
+- When such a page, a "not found" or an outage answered the request to take back a permission or to give one, Moodle lost track of the
+  permission, and the person kept access for good. Moodle records a permission before it asks for it now, and forgets it only when Confluence
+  no longer lists it.
+- One lasting problem, for example with the search for a single account or with one new person, kept everybody in the space who had left,
+  every night again. Access is taken back first now. Only wrong credentials, a request limit or three failures in a row stop the work.
+- People whose account has to be looked up again, for example after a new e-mail address, lost their access until they were found. They keep
+  what belongs to their role until there is an answer. The same applies to groups while the groups cannot be read.
+- Two syncs of the same course no longer run at the same time, and a change during a running sync is no longer left to the nightly task.
+- A group behind the first 4,000 groups was reported as missing, and its access was removed. Groups are read up to the one that is needed now, and
+  not again for every course.
+- When Confluence limits the number of requests or does not answer repeatedly, the sync stops instead of sending all other requests as well. It goes on by
   itself after the time Confluence asks for.
 - In courses with more than 200 people without a known account, the later ones were reported as unmatched and never looked up. The next run,
-  a minute later, goes on with them.
+  a minute later, goes on with them, also when the course page fails.
 - Courses with very long names can be connected. Their sync always ended with an error.
 - A course page that somebody deleted in Confluence is written again. Before, every later sync of the course failed.
 - Control characters in a course description no longer make Confluence refuse the page.

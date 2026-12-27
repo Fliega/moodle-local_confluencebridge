@@ -31,6 +31,9 @@ php local/confluencebridge/tests/fixtures/real_site.php --learners=300 --groups=
 php local/confluencebridge/tests/fixtures/confluence_server.php --port=8444 --cert=/path/to/both.pem
 ```
 
+The stand-in accepts everybody who sends any token, so it listens on 127.0.0.1 only. If it runs on another machine or in another container than
+Moodle, add `--host=` with an address of a closed test network.
+
 `real_site.php --remove` takes everything away again. Both use the folder `confluence` in the temporary folder of Moodle: `data.json` is what
 is in Confluence, `requests.log` lists what Moodle asked for, and `fail.json` makes requests go wrong, see "Failures".
 
@@ -137,14 +140,26 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
 [{"method": "POST", "path": "/permission", "do": 429, "retry": 120, "after": 10}]
 ```
 
-`do` is a status, `hang`, `html`, `broken` or `cut`. `after` lets that many requests pass first.
+`do` is a status, `hang`, `html`, `broken` or `cut`. `after` lets that many requests pass first, and with `"chance": 20` only 20 of 100
+matching requests go wrong.
 
 - [ ] TP-60 429 after ten permissions: the sync stops at once and is queued again for the time asked for (at least a minute, at most an hour).
   Without the rule it finishes. Auto: `test_rate_limit`
-- [ ] TP-61 500 for every request: one or two requests, an error in the log and in the panel of the teacher, nothing for students.
+- [ ] TP-61 500 for every request: at most five requests, an error in the log and in the panel of the teacher, nothing for students.
 - [ ] TP-62 `hang`: the task ends after 20 seconds. Meanwhile, `cbreal4` opens page 501 and in a second tab the course. The course opens at once.
 - [ ] TP-63 `html` for `GET /wiki/rest/api/space/` while people are unenrolled: the permissions stay in the table and are removed by the next run
   that works. Auto: `test_unreadable_answers`
+- [ ] TP-68 `html`, 404 or 503 for `DELETE` while a person leaves: the log has a warning, and the permission stays in the table `_grant` and is
+  removed by the next run without the rule. Auto: `test_removal_that_did_not_happen`
+- [ ] TP-69 500 for `POST` on `/permission`, or for `GET` on `search/user`, while one person leaves and another comes: the one who left loses access
+  in the same run. Auto: `test_access_ends_whatever_fails`
+- [ ] TP-72 Change the e-mail address of three learners with access and let `search/user` fail with 500. They keep access. Without the rule, those
+  whose new address belongs to nobody in Confluence lose it. Auto: `test_waiting_people_keep_access`
+- [ ] TP-73 Start two cron processes while a course with 300 learners is synchronised for the first time, and enrol somebody meanwhile. One sync
+  runs at a time, and the new person has access after the next cron run. Auto: `test_one_sync_per_course`
+- [ ] TP-74 Every second to fifth request fails at random, over many runs in which people come and leave: nobody who belongs to the course loses
+  access, and afterwards, without failures, the permissions are exactly right. Auto: `random_failures_test`; for a long trial, set the variable
+  `CONFLUENCEBRIDGE_ROUNDS` to 1000 or more.
 - [ ] TP-64 `cut` and `broken`: an error that says the address does not answer like Confluence, and no request that writes.
 - [ ] TP-65 A redirect to another server: the token is not sent there.
 - [ ] TP-66 A site address that points to the own network (127.0.0.1, 10.0.0.0/8), with the blocked hosts of Moodle unchanged: refused, and no request
@@ -165,14 +180,16 @@ Course with 300 learners, 5,000 groups in Confluence, stand-in on the same machi
 2. Teacher: links page 501 and 502. Student: opens both.
 3. A tenth of the learners leaves, ten new ones come. Cron runs.
 4. During a sync: 429 after 60 requests, then no answer, then normal again. In the end, everybody has the right access.
+5. Random failures over many runs (TP-74), then one run without: the list of permissions is compared with the list of people.
 
-| What is measured | Version 0.1.5, 26 December 2026 | Pass |
+| What is measured | Version 0.1.5, 26 and 27 December 2026 | Pass |
 |---|---|---|
 | First sync, 300 learners, all accounts known to be found | 404 requests, 3.0 s in two runs | below 60 s |
 | Sync without a change | 4 requests, 0.1 s | below 10 requests |
 | 306 permissions with a limit of 150 requests each run | complete after 5 runs without help | complete |
 | 111 learners leave | 111 permissions removed, no other | exact |
 | 128 courses in one cron run | 22.5 s, 2,442 permissions, 52 MB | below 5 min, 128 MB |
+| Random failures (TP-74): 132 runs, 925 people joined, 1,017 left | nobody who stayed lost access; after one run without failures no permission missing, none too many | exact |
 | Page of 2.8 MB | 0.6 s | below 3 s |
 | Second tab while Confluence hangs for 20 s | 0.2 s | below 1 s |
 | Update with 100,000 connections | 0.4 s | below 1 min |

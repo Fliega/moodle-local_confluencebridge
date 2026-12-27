@@ -54,6 +54,10 @@ final class sync_manager_test extends \advanced_testcase {
     private ?int $limit = null;
     /** @var string Status of the course page in the fake Confluence. */
     private string $pagestatus = 'current';
+    /** @var response[] Answers of the fake Confluence to the next requests that begin with a method, by method. */
+    private array $next = [];
+    /** @var array Account ids by e-mail address in the fake Confluence. */
+    private array $accounts = [];
     /** @var int Status the fake Confluence answers with when a page is updated. */
     private int $updatestatus = 200;
 
@@ -117,6 +121,9 @@ final class sync_manager_test extends \advanced_testcase {
                 return new response(200, json_encode(['results' => $found]));
             })
             ->on('POST /wiki/rest/api/space/', function (array $r) {
+                if (!empty($this->next['POST'])) {
+                    return array_shift($this->next['POST']);
+                }
                 if ($this->limit !== null && $this->limit-- <= 0) {
                     return new response(429, '{}', ['Retry-After' => '120']);
                 }
@@ -152,7 +159,23 @@ final class sync_manager_test extends \advanced_testcase {
                 }
                 return new response(200, json_encode(['permissions' => $out]));
             })
+            ->on('GET /wiki/rest/api/search/user', function (array $r) {
+                if (!empty($this->next['SEARCH'])) {
+                    return array_shift($this->next['SEARCH']);
+                }
+                $name = urldecode($r['url']);
+                $hits = [];
+                foreach ($this->accounts as $email => $accountid) {
+                    if (str_contains($name, '"' . strtok($email, '@') . ' ')) {
+                        $hits[] = ['user' => ['email' => $email, 'accountId' => $accountid]];
+                    }
+                }
+                return new response(200, json_encode(['results' => $hits]));
+            })
             ->on('DELETE /wiki/rest/api/space/', function (array $r) {
+                if (!empty($this->next['DELETE'])) {
+                    return array_shift($this->next['DELETE']);
+                }
                 if ($this->removestatus >= 400) {
                     return new response($this->removestatus, '{}');
                 }
@@ -841,10 +864,7 @@ final class sync_manager_test extends \advanced_testcase {
             $user = $this->getDataGenerator()->create_user(['firstname' => 'P' . $i, 'email' => "p$i@acme.test"]);
             $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
         }
-        $this->fake->on('GET /wiki/rest/api/search/user', function (array $r): response {
-            $hit = ['user' => ['email' => 'p203@acme.test', 'accountId' => 'acc-203']];
-            return new response(200, json_encode(['results' => str_contains(urldecode($r['url']), '"P203 ') ? [$hit] : []]));
-        });
+        $this->accounts = ['P203@acme.test' => 'acc-203'];
         $result = sync_manager::run((int) $course->id);
         $this->assertSame([], $this->permissions);
         $this->assertCount(200, $this->fake->sent('GET', '/search/user'));
@@ -871,5 +891,357 @@ final class sync_manager_test extends \advanced_testcase {
         $this->assertContains(get_string('sync_pagegone', 'local_confluencebridge'), $result['messages']);
         $this->assertCount(2, $this->fake->sent('POST', '/wiki/api/v2/pages'));
         $this->assertCount(0, $this->fake->sent('PUT'));
+    }
+
+    /**
+     * A course with people whose accounts are found by their e-mail address.
+     *
+     * @param string[] $names First names.
+     * @return array The course and the users by name.
+     */
+    private function course_with(array $names): array {
+        $course = $this->getDataGenerator()->create_course();
+        $users = [];
+        foreach ($names as $name) {
+            $users[$name] = $this->getDataGenerator()->create_user(['firstname' => $name, 'email' => "$name@acme.test"]);
+            $this->accounts["$name@acme.test"] = 'acc-' . $name;
+            $this->getDataGenerator()->enrol_user($users[$name]->id, $course->id, 'student');
+        }
+        return [$course, $users];
+    }
+
+    /**
+     * Ends the enrolment of a person.
+     *
+     * @param \stdClass $course Course.
+     * @param \stdClass $user User.
+     */
+    private function leave(\stdClass $course, \stdClass $user): void {
+        global $DB;
+        $instance = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        enrol_get_plugin('manual')->unenrol_user($instance, $user->id);
+    }
+
+    /**
+     * Account ids with a permission in the fake Confluence, in order.
+     *
+     * @return string[]
+     */
+    private function people(): array {
+        $people = array_map(static fn($p) => $p['subject']['identifier'], $this->permissions);
+        sort($people);
+        return $people;
+    }
+
+    /**
+     * Answers after which a permission may still be there.
+     *
+     * @return array[]
+     */
+    public static function unclear_answer_provider(): array {
+        return [
+            'page of a proxy' => [new response(200, '<html>Down for maintenance</html>')],
+            'not found' => [new response(404, '{"message":"No such space"}')],
+            'outage' => [new response(503, '')],
+            'no answer' => [new response(0, '')],
+        ];
+    }
+
+    /**
+     * A permission is only forgotten when it is really gone.
+     *
+     * @dataProvider unclear_answer_provider
+     * @param response $answer What Confluence answers to the request to remove it.
+     */
+    public function test_removal_that_did_not_happen(response $answer): void {
+        global $DB;
+        $this->make_users_rule();
+        [$course, $users] = $this->course_with(['ada', 'bob']);
+        sync_manager::run($course->id);
+        $this->leave($course, $users['ada']);
+        $this->next['DELETE'] = [$answer];
+        $this->assertSame('warning', sync_manager::run($course->id)['status']);
+        $this->assertSame(['acc-ada', 'acc-bob'], $this->people());
+        $this->assertSame(2, $DB->count_records('local_confluencebridge_grant'));
+        sync_manager::run($course->id);
+        $this->assertSame(['acc-bob'], $this->people());
+
+        // The same for the task after the course was deleted.
+        delete_course($course, false);
+        $this->next['DELETE'] = [$answer];
+        (new revoke_access())->execute();
+        $this->assertSame(1, $DB->count_records('local_confluencebridge_grant'));
+        (new revoke_access())->execute();
+        $this->assertSame([], $this->people());
+        $this->assertSame(0, $DB->count_records('local_confluencebridge_grant'));
+    }
+
+    /**
+     * A permission that somebody else removed in the meantime is done.
+     */
+    public function test_removal_that_was_done_by_somebody_else(): void {
+        global $DB;
+        $this->make_users_rule();
+        [$course, $users] = $this->course_with(['ada']);
+        sync_manager::run($course->id);
+        $this->leave($course, $users['ada']);
+        $this->next['DELETE'] = [new response(404, '{}')];
+        $this->fake->before = function (array $r): void {
+            if ($r['method'] === 'DELETE') {
+                $this->permissions = [];
+            }
+        };
+        sync_manager::run($course->id);
+        $this->assertSame(0, $DB->count_records('local_confluencebridge_grant'));
+    }
+
+    /**
+     * Kinds of trouble when access is given.
+     *
+     * @return array[]
+     */
+    public static function trouble_provider(): array {
+        return ['outage' => [503], 'limit' => [429], 'credentials' => [401], 'refused' => [400]];
+    }
+
+    /**
+     * Trouble with new people or with the search for accounts does not keep others in the space who have left.
+     *
+     * @dataProvider trouble_provider
+     * @param int $status Status of the answers.
+     */
+    public function test_access_ends_whatever_fails(int $status): void {
+        $this->make_users_rule();
+        [$course, $users] = $this->course_with(['ada', 'bob']);
+        sync_manager::run($course->id);
+        $trouble = array_fill(0, 20, new response($status, '{}'));
+
+        // Giving access fails.
+        $this->leave($course, $users['ada']);
+        $new = $this->make_person('acc-new');
+        $this->getDataGenerator()->enrol_user($new->id, $course->id, 'student');
+        $this->next['POST'] = $trouble;
+        $this->assertSame('warning', sync_manager::run($course->id)['status']);
+        $this->assertSame(['acc-bob'], $this->people());
+        $this->next = [];
+        sync_manager::run($course->id);
+        $this->assertSame(['acc-bob', 'acc-new'], $this->people());
+
+        // The search fails.
+        $this->leave($course, $users['bob']);
+        for ($i = 0; $i < 10; $i++) {
+            $user = $this->getDataGenerator()->create_user(['firstname' => 'x' . $i, 'email' => "x$i@acme.test"]);
+            $this->accounts["x$i@acme.test"] = 'acc-x' . $i;
+            $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        }
+        $this->fake->requests = [];
+        $this->next['SEARCH'] = $trouble;
+        $result = sync_manager::run($course->id);
+        $this->assertSame('warning', $result['status']);
+        $this->assertSame(['acc-new'], $this->people());
+        $asked = [503 => 3, 429 => 1, 401 => 1, 400 => 10][$status];
+        $this->assertCount($asked, $this->fake->sent('GET', '/search/user'));
+        // The rest follows where it stopped.
+        $this->next = [];
+        if ($status === 503 || $status === 429) {
+            sync_manager::run($course->id, null, $result['again']['after']);
+            $this->assertCount($status === 503 ? 8 : 11, $this->people());
+        }
+        sync_manager::run($course->id);
+        $this->assertCount(11, $this->people());
+    }
+
+    /**
+     * Some permissions that can never be removed do not protect the others.
+     */
+    public function test_lasting_failures_do_not_block_the_rest(): void {
+        global $DB;
+        $this->make_users_rule();
+        [$course] = $this->course_with(['p1', 'p2', 'p3', 'p4', 'p5', 'p6']);
+        [$other] = $this->course_with(['p7']);
+        sync_manager::run($course->id);
+        sync_manager::run($other->id);
+        $stuck = array_column(array_slice($this->permissions, 0, 2), 'id');
+        $this->fake->before = function (array $r) use ($stuck): void {
+            $this->removestatus = in_array(basename(parse_url($r['url'], PHP_URL_PATH)), $stuck, true) ? 500 : 204;
+        };
+        delete_course($course, false);
+        delete_course($other, false);
+        (new revoke_access())->execute();
+        $this->assertSame(['acc-p1', 'acc-p2'], $this->people());
+        $this->assertSame(2, $DB->count_records('local_confluencebridge_grant'));
+    }
+
+    /**
+     * A wrong setting of the space, or a space that cannot be read, does not keep people in the space that Moodle knows.
+     */
+    public function test_access_ends_when_the_space_of_the_rule_is_missing(): void {
+        global $DB;
+        $this->otherspaces = ['TEAM' => '55'];
+        $ruleid = $this->make_users_rule(['linkmode' => 'existing', 'sharedspacekey' => 'TEAM']);
+        [$course, $users] = $this->course_with(['ada', 'bob']);
+        sync_manager::run($course->id);
+        $this->assertSame(['acc-ada', 'acc-bob'], $this->people());
+        $DB->set_field('local_confluencebridge_rule', 'sharedspacekey', 'NOWHERE', ['id' => $ruleid]);
+        $this->leave($course, $users['ada']);
+        $this->assertSame('error', sync_manager::run($course->id)['status']);
+        $this->assertSame(['acc-bob'], $this->people());
+    }
+
+    /**
+     * People who wait for the search for their account keep what they have.
+     */
+    public function test_waiting_people_keep_access(): void {
+        global $DB;
+        $this->make_users_rule();
+        [$course, $users] = $this->course_with(['ada', 'bob', 'cem']);
+        sync_manager::run($course->id);
+        $this->assertSame(['acc-ada', 'acc-bob', 'acc-cem'], $this->people());
+
+        // All addresses change, and the search for the first one fails.
+        foreach ($users as $name => $user) {
+            $DB->set_field('user', 'email', "new$name@acme.test", ['id' => $user->id]);
+            $this->accounts["$name@acme.test"] = 'acc-somebody-else';
+        }
+        $this->leave($course, $users['cem']);
+        $this->next['SEARCH'] = [new response(500, '{}'), new response(429, '{}')];
+        $result = sync_manager::run($course->id);
+        $this->assertSame(['acc-ada', 'acc-bob'], $this->people());
+
+        // In the run that goes on after the first one, that one still waits.
+        $this->next['SEARCH'] = [new response(200, '{"results":[]}')];
+        sync_manager::run($course->id, null, (int) $users['ada']->id);
+        $this->assertSame(['acc-ada'], $this->people());
+        $this->assertNotNull($result['again']);
+        // Now there is an answer: no account.
+        $this->next['SEARCH'] = [new response(200, '{"results":[]}')];
+        sync_manager::run($course->id);
+        $this->assertSame([], $this->people());
+    }
+
+    /**
+     * Someone who waits for the search and has become a learner loses the rights of a teacher.
+     */
+    public function test_waiting_people_do_not_keep_a_higher_level(): void {
+        global $DB;
+        $this->make_users_rule(['rolemap' => json_encode([['role' => 'student', 'level' => 'view', 'group' => ''],
+            ['role' => 'editingteacher', 'level' => 'edit', 'group' => '']])]);
+        [$course, $users] = $this->course_with(['ada']);
+        $this->getDataGenerator()->role_assign('editingteacher', $users['ada']->id, \context_course::instance($course->id));
+        sync_manager::run($course->id);
+        $this->assertGreaterThan(1, count($this->permissions));
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        role_unassign_all(['userid' => $users['ada']->id, 'roleid' => $roleid]);
+        $DB->set_field('user', 'email', 'new@acme.test', ['id' => $users['ada']->id]);
+        $this->next['SEARCH'] = [new response(503, '')];
+        sync_manager::run($course->id);
+        $this->assertSame(['read'], array_map(static fn($p) => $p['operation']['key'], $this->permissions));
+    }
+
+    /**
+     * A permission that Confluence gave although its answer was lost is known to Moodle and can be taken back.
+     */
+    public function test_lost_answer_when_access_is_given(): void {
+        $this->make_users_rule();
+        [$course, $users] = $this->course_with(['ada']);
+        $this->fake->after = fn(array $r, response $a) => $r['method'] === 'POST' && str_contains($r['url'], '/permission')
+            ? new response(0, '') : $a;
+        sync_manager::run($course->id);
+        $this->assertSame(['acc-ada'], $this->people());
+        $this->fake->after = null;
+        $this->leave($course, $users['ada']);
+        sync_manager::run($course->id);
+        $this->assertSame([], $this->people());
+    }
+
+    /**
+     * When the groups cannot be read, no group loses its access.
+     */
+    public function test_groups_keep_access_when_they_cannot_be_read(): void {
+        $this->make_rule(['permmode' => 'groups', 'rolemap' => json_encode([
+            ['role' => 'student', 'level' => 'view', 'group' => 'moodle-{shortname}-students']])]);
+        $course = $this->getDataGenerator()->create_course(['shortname' => 'C1']);
+        sync_manager::run($course->id);
+        $this->assertCount(1, $this->permissions);
+        site_repository::set_transport($this->fake);
+        $this->fake->after = fn(array $r, response $a) => str_contains($r['url'], '/api/group') ? new response(500, '') : $a;
+        $this->assertSame('warning', sync_manager::run($course->id)['status']);
+        $this->assertCount(1, $this->permissions);
+    }
+
+    /**
+     * The search goes on in another run also when the page of the course fails every time.
+     */
+    public function test_search_goes_on_when_the_page_fails(): void {
+        $this->make_users_rule();
+        [$course] = $this->course_with(['ada', 'bob']);
+        $this->next['SEARCH'] = [new response(429, '{}', ['Retry-After' => '200'])];
+        $this->fake->after = fn(array $r, response $a) => str_contains($r['url'], '/api/v2/pages') ? new response(400, '{}') : $a;
+        $result = sync_manager::run($course->id);
+        $this->assertSame('error', $result['status']);
+        $this->assertSame(200, $result['again']['delay']);
+        sync_manager::run($course->id, null, $result['again']['after']);
+        $this->assertSame(['acc-ada', 'acc-bob'], $this->people());
+    }
+
+    /**
+     * Two syncs of a course never run at the same time, one continuation waits at most, and no change gets lost.
+     */
+    public function test_one_sync_per_course(): void {
+        global $CFG, $DB;
+        // The locks of the databases do not hold back the connection that has them.
+        $CFG->lock_factory = '\\core\\lock\\db_record_lock_factory';
+        $this->make_users_rule();
+        [$course] = $this->course_with(['ada']);
+        $DB->delete_records('task_adhoc');
+        $this->expectOutputRegex('/another sync/');
+        $waiting = fn() => $DB->count_records('task_adhoc');
+        $lock = \core\lock\lock_config::get_lock_factory('local_confluencebridge')->get_lock('sync_' . $course->id, 0);
+        $task = new sync_course();
+        $task->set_custom_data(['courseid' => (int) $course->id]);
+        $task->execute();
+        $this->assertSame([], $this->fake->requests);
+        $this->assertSame(1, $waiting());
+        $lock->release();
+        $DB->delete_records('task_adhoc');
+
+        $this->next['SEARCH'] = array_fill(0, 3, new response(429, '{}'));
+        $task->execute();
+        $task->execute();
+        $this->assertSame(1, $waiting());
+        $task->execute();
+        $this->assertSame(1, $waiting());
+
+        // A change while the sync of the course is running needs another run.
+        $DB->delete_records('task_adhoc');
+        sync_course::queue((int) $course->id);
+        sync_course::queue((int) $course->id);
+        $this->assertSame(1, $waiting());
+        $DB->set_field('task_adhoc', 'timestarted', time(), []);
+        sync_course::queue((int) $course->id);
+        $this->assertSame(2, $waiting());
+    }
+
+    /**
+     * A permission given by hand stays, also when Moodle once tried to give the same one and Confluence never got the request.
+     */
+    public function test_lost_request_does_not_claim_a_permission(): void {
+        global $DB;
+        $this->make_users_rule();
+        [$course, $users] = $this->course_with(['ada']);
+        $this->next['POST'] = [new response(0, '')];
+        sync_manager::run($course->id);
+        $this->assertSame([], $this->people());
+        $this->assertSame(1, $DB->count_records('local_confluencebridge_grant'));
+        $this->leave($course, $users['ada']);
+        sync_manager::run($course->id);
+        $this->assertSame(1, $DB->count_records('local_confluencebridge_grant'));
+        $DB->set_field('local_confluencebridge_grant', 'timecreated', time() - DAYSECS);
+        sync_manager::run($course->id);
+        $this->assertSame(0, $DB->count_records('local_confluencebridge_grant'));
+        $this->permissions[] = ['id' => '900', 'subject' => ['type' => 'user', 'identifier' => 'acc-ada'],
+            'operation' => ['key' => 'read', 'target' => 'space']];
+        sync_manager::run($course->id);
+        $this->assertSame(['acc-ada'], $this->people());
     }
 }

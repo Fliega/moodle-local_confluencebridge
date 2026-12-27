@@ -30,6 +30,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 define('MOODLE_INTERNAL', true);
+define('MINSECS', 60);
 error_reporting(E_ALL);
 set_error_handler(function ($no, $str, $file, $line) {
     throw new ErrorException($str, 0, $no, $file, $line);
@@ -70,6 +71,8 @@ class AssertionFailed extends Exception {
 
 abstract class basic_testcase {
     protected ?string $expected = null;
+    protected function setUp(): void {
+    }
     public static function setUpBeforeClass(): void {
     }
     protected function fail(string $m = ''): void {
@@ -156,7 +159,9 @@ foreach (glob(dirname(__DIR__) . '/tests/*_test.php') as $file) {
             continue;
         }
         try {
-            (new $class())->$method();
+            $test = new $class();
+            (fn() => $this->setUp())->call($test);
+            $test->$method();
             $pass++;
         } catch (Throwable $e) {
             $fail++;

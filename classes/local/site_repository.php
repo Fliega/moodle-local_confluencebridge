@@ -39,6 +39,7 @@ class site_repository {
      * @return void
      */
     public static function set_transport(?transport $transport): void {
+        client::forget_groups();
         self::$transport = $transport;
     }
 

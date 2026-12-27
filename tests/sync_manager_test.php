@@ -1325,4 +1325,38 @@ final class sync_manager_test extends \advanced_testcase {
         $this->assertSame([], $this->people());
         $this->assertSame(0, $DB->count_records('local_confluencebridge_grant'));
     }
+
+    /**
+     * The task that takes back access is queued once. One that runs, or failed for good, does not keep a new one away.
+     */
+    public function test_failed_task_does_not_keep_access(): void {
+        global $DB;
+        $this->make_users_rule();
+        [$course] = $this->course_with(['ada']);
+        sync_manager::run($course->id);
+        $DB->delete_records('task_adhoc');
+        $waiting = fn() => $DB->count_records('task_adhoc', ['classname' => '\\' . revoke_access::class]);
+        foreach ([[null, null, 1], [3, null, 1], [0, null, 2], [3, time(), 2]] as [$attempts, $started, $expected]) {
+            $DB->delete_records('task_adhoc');
+            revoke_access::queue();
+            $this->assertSame(1, $waiting());
+            $DB->set_field('task_adhoc', 'attemptsavailable', $attempts);
+            $DB->set_field('task_adhoc', 'timestarted', $started);
+            revoke_access::queue();
+            $this->assertSame($expected, $waiting());
+            revoke_access::queue();
+            $this->assertSame($expected, $waiting());
+        }
+
+        // The course is deleted while only a dead task is there.
+        $DB->delete_records('task_adhoc');
+        revoke_access::queue();
+        $DB->set_field('task_adhoc', 'attemptsavailable', 0);
+        delete_course($course, false);
+        $alive = $DB->get_records_select('task_adhoc', 'classname = ? AND (attemptsavailable IS NULL OR attemptsavailable > 0)', [
+            '\\' . revoke_access::class]);
+        $this->assertCount(1, $alive);
+        \core\task\manager::adhoc_task_from_record(reset($alive))->execute();
+        $this->assertSame([], $this->people());
+    }
 }

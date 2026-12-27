@@ -17,6 +17,7 @@
 namespace local_confluencebridge\task;
 
 use local_confluencebridge\local\sync_manager;
+use local_confluencebridge\local\waiting_tasks;
 
 /**
  * Ad hoc task: sync one course. Queued by events, the nightly task and the "Sync now" button.
@@ -38,7 +39,7 @@ class sync_course extends \core\task\adhoc_task {
      * @return void
      */
     public static function queue(int $courseid, ?int $userid = null): void {
-        if (self::is_waiting(json_encode(['courseid' => $courseid]), $userid)) {
+        if (waiting_tasks::exist(self::class, json_encode(['courseid' => $courseid]), $userid)) {
             return;
         }
         $task = new self();
@@ -47,25 +48,6 @@ class sync_course extends \core\task\adhoc_task {
             $task->set_userid($userid);
         }
         \core\task\manager::queue_adhoc_task($task);
-    }
-
-    /**
-     * Whether a task is waiting that has not started yet. One that failed for good stays in the table and does not count.
-     *
-     * @param string $data Beginning of its data.
-     * @param int|null $userid Only of this user.
-     * @return bool
-     */
-    private static function is_waiting(string $data, ?int $userid = null): bool {
-        global $DB;
-        $select = 'classname = :classname AND timestarted IS NULL AND (attemptsavailable > 0 OR attemptsavailable IS NULL) AND '
-            . $DB->sql_like('customdata', ':data');
-        $params = ['classname' => '\\' . self::class, 'data' => $DB->sql_like_escape($data) . '%'];
-        if ($userid) {
-            $select .= ' AND userid = :userid';
-            $params['userid'] = $userid;
-        }
-        return $DB->record_exists_select('task_adhoc', $select, $params);
     }
 
     #[\Override]
@@ -102,7 +84,7 @@ class sync_course extends \core\task\adhoc_task {
      * @return void
      */
     private function follow(int $courseid, int $after, int $attempt, int $delay): void {
-        if (self::is_waiting(substr(json_encode(['courseid' => $courseid, 'after' => 0]), 0, -2))) {
+        if (waiting_tasks::exist(self::class, substr(json_encode(['courseid' => $courseid, 'after' => 0]), 0, -2))) {
             return;
         }
         $task = new self();

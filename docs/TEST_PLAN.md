@@ -163,8 +163,9 @@ matching requests go wrong.
 - [ ] TP-75 Delete a course while its first sync gives access to 100 learners. After the nightly task and cron, its space in `data.json` has no
   permission of these learners. A request whose answer got lost is looked at again for an hour, so repeat this after an hour if one is
   left. Auto: `test_course_deleted_during_its_sync`, `test_late_permission_of_a_deleted_course`
-- [ ] TP-76 Set `attemptsavailable` of a waiting `sync_course` task to 0 in the table `task_adhoc` and press *Sync now*. The sync runs. Auto:
-  `test_failed_task_does_not_block`
+- [ ] TP-76 Set `attemptsavailable` of a waiting `sync_course` task to 0 in the table `task_adhoc` and press *Sync now*. The sync runs. The
+  same with `revoke_access` before a course is deleted: the access is taken back with the next cron run. Auto:
+  `test_failed_task_does_not_block`, `test_failed_task_does_not_keep_access`
 - [ ] TP-77 403 for every request to `search/user` in a course with 300 new learners: each is asked for once, in two runs. Auto:
   `test_refused_searches_are_not_repeated`
 - [ ] TP-74 Every second to fifth request fails at random, over many runs in which people come and leave: nobody who belongs to the course loses

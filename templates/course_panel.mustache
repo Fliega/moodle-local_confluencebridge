@@ -25,6 +25,8 @@
         "cansync": true,
         "canlink": true,
         "courseid": 42,
+        "courseurl": "https://moodle.example.com/local/confluencebridge/course.php",
+        "sesskey": "abc",
         "syncurl": "https://moodle.example.com/local/confluencebridge/course.php?id=42&sync=1&sesskey=abc",
         "sitename": "Acme Cloud",
         "spacekey": "ANALYSIS1",
@@ -32,7 +34,7 @@
         "hasroot": true,
         "rooturl": "https://acme.atlassian.net/wiki/spaces/ANALYSIS1/pages/12345",
         "rootviewurl": "https://moodle.example.com/local/confluencebridge/page.php?id=42&pageid=12345",
-        "laststatus": "ok",
+        "laststatus": "Done",
         "statusok": true,
         "statuserror": false,
         "lastsync": "Sunday, 6 December 2026, 2:17 AM",
@@ -40,7 +42,7 @@
         "haspages": true,
         "pages": [
             {"title": "Exam rules", "viewurl": "https://moodle.example.com/local/confluencebridge/page.php?id=42&pageid=777",
-             "externalurl": "https://acme.atlassian.net/wiki/spaces/ANALYSIS1/pages/777"}
+             "externalurl": "https://acme.atlassian.net/wiki/spaces/ANALYSIS1/pages/777", "pageid": "777"}
         ],
         "formhtml": "<form></form>"
     }
@@ -77,7 +79,16 @@
             <ul>
                 {{#pages}}
                     <li><a href="{{viewurl}}">{{title}}</a>
-                        <a href="{{externalurl}}" target="_blank" rel="noopener noreferrer" class="small ms-2">{{#str}} openinconfluence, local_confluencebridge {{/str}}</a></li>
+                        <a href="{{externalurl}}" target="_blank" rel="noopener noreferrer" class="small ms-2">{{#str}} openinconfluence, local_confluencebridge {{/str}}</a>
+                        {{#canlink}}
+                            <form method="post" action="{{courseurl}}" class="d-inline">
+                                <input type="hidden" name="id" value="{{courseid}}">
+                                <input type="hidden" name="remove" value="{{pageid}}">
+                                <input type="hidden" name="sesskey" value="{{sesskey}}">
+                                <button type="submit" class="btn btn-link btn-sm p-0 ms-2 align-baseline">{{#str}} removepage, local_confluencebridge {{/str}}<span class="visually-hidden">: {{title}}</span></button>
+                            </form>
+                        {{/canlink}}
+                    </li>
                 {{/pages}}
             </ul>
         {{/haspages}}

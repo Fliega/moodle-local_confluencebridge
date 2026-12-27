@@ -56,6 +56,48 @@ final class course_data_test extends \advanced_testcase {
     }
 
     /**
+     * The page is the same whoever starts the sync: language and time zone of that person do not count.
+     */
+    public function test_page_does_not_depend_on_the_person(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $this->setTimezone('Europe/Zurich');
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        $forum = $gen->create_module('forum', ['course' => $course->id, 'type' => 'news']);
+        $gen->get_plugin_generator('mod_forum')->create_discussion(['course' => $course->id, 'forum' => $forum->id,
+            'userid' => $gen->create_user()->id, 'name' => 'Room changed', 'timemodified' => strtotime('2026-12-26 23:30 UTC')]);
+        $options = ['activities' => true, 'participants' => true, 'announcements' => true];
+        $page = function (string $forced) use ($course, $options): string {
+            force_current_language($forced);
+            $html = content_builder::course_page(course_data::collect(get_course($course->id), $options), $options);
+            $this->assertSame($forced, current_language());
+            force_current_language('');
+            return $html;
+        };
+        $this->setUser($gen->create_user(['timezone' => 'Europe/Zurich']));
+        $first = $page('en');
+        $this->assertStringContainsString('27 December 2026', $first);
+        $this->assertStringContainsString('Open the course in Moodle', $first);
+
+        // Moodle accepts only installed languages: an empty pack in the folder for languages is enough.
+        make_writable_directory($CFG->langotherroot . '/xx');
+        file_put_contents($CFG->langotherroot . '/xx/langconfig.php', "<?php \$string['thislanguage'] = 'Test';");
+        file_put_contents($CFG->langotherroot . '/xx/local_confluencebridge.php', "<?php \$string['pageopencourse'] = 'OTHER';");
+        get_string_manager()->reset_caches();
+        try {
+            $this->setUser($gen->create_user(['timezone' => 'America/Los_Angeles']));
+            $this->assertSame($first, $page('xx'));
+            $course->lang = 'xx';
+            $html = content_builder::course_page(course_data::collect($course, $options), $options);
+            $this->assertStringContainsString('>OTHER</a>', $html);
+        } finally {
+            remove_dir($CFG->langotherroot . '/xx');
+            get_string_manager()->reset_caches();
+        }
+    }
+
+    /**
      * Names are plain text, because the page body escapes them.
      */
     public function test_names_are_escaped_once(): void {

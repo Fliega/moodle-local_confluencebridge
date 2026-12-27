@@ -91,6 +91,24 @@ final class page_linker_test extends \advanced_testcase {
     }
 
     /**
+     * A page is taken off its own course only, and nothing is sent to Confluence.
+     */
+    public function test_unlink(): void {
+        global $DB, $USER;
+        $this->fake->json('GET /wiki/api/v2/pages/777', ['id' => '777', 'title' => 'Exam rules', 'spaceId' => '10']);
+        $this->try_link('https://acme.atlassian.net/wiki/spaces/OWN/pages/777/Exam+rules');
+        $requests = count($this->fake->requests);
+        $other = $this->getDataGenerator()->create_course();
+        $this->assertFalse(page_linker::unlink($other->id, '777', $USER->id));
+        $this->assertFalse(page_linker::unlink($this->course->id, '778', $USER->id));
+        $this->assertSame(1, $DB->count_records('local_confluencebridge_page'));
+        $this->assertTrue(page_linker::unlink($this->course->id, '777', $USER->id));
+        $this->assertSame(0, $DB->count_records('local_confluencebridge_page'));
+        $this->assertSame(1, $DB->count_records('local_confluencebridge_log', ['action' => 'unlinkpage', 'status' => 'ok']));
+        $this->assertCount($requests, $this->fake->requests);
+    }
+
+    /**
      * A page in an allowed extra space can be linked.
      */
     public function test_page_in_allowed_space(): void {

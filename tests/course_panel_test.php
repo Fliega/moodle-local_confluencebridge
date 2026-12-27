@@ -16,6 +16,8 @@
 
 namespace local_confluencebridge;
 
+use local_confluencebridge\local\logger;
+
 /**
  * Tests for what people see: the course panel and the names of the capabilities.
  *
@@ -42,6 +44,19 @@ final class course_panel_test extends \advanced_testcase {
         ]);
         $this->assertStringNotContainsString('<script>', $html);
         $this->assertStringContainsString('&lt;script&gt;', $html);
+    }
+
+    /**
+     * Every status and action that is stored has a word people can read.
+     */
+    public function test_labels(): void {
+        foreach (['ok', 'warning', 'error', 'dryrun', 'new'] as $status) {
+            $this->assertNotSame($status, logger::label('status', $status));
+        }
+        foreach (['sync', 'revoke', 'connect', 'linkpage', 'unlinkpage'] as $action) {
+            $this->assertNotSame($action, logger::label('action', $action));
+        }
+        $this->assertSame('older', logger::label('action', 'older'));
     }
 
     /**

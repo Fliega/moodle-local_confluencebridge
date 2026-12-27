@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 (beta) - 2026-12-27
+
+- Teachers can take a linked page off the course again, with *Remove link* on the Confluence page of the course. The page in Confluence stays
+  as it is, and the activity log says who removed the link.
+- The page that Moodle writes in Confluence is in the language of the course, or else of the site, and its dates follow the time zone of the
+  site. Before, it took the language of whoever started the sync, so that the nightly sync wrote the page again in another language.
+- The headings of this page, the last status in the course and the words in the activity log come from the language file and can be translated.
+- First browser tests, in Chrome and Firefox.
+
 ## 0.1.5 (alpha) - 2026-12-27
 
 Permissions and sync:

@@ -6,7 +6,7 @@ Atlassian Confluence Bridge: course spaces and access
 
 ## Short summary
 
-Confluence Cloud integration for Moodle 4.5 to 5.3: create a Confluence space or page for each course, set space permissions from Moodle roles and enrolments, and link wiki pages in courses. Alpha release.
+Confluence Cloud integration for Moodle 4.5 to 5.3: create a Confluence space or page for each course, set space permissions from Moodle roles and enrolments, and link wiki pages in courses. Beta release.
 
 ## Description
 
@@ -61,7 +61,7 @@ In Moodle, the plugin stores account matches, permissions given to a person, lin
 
 ### State of development
 
-This is an alpha release for testing with a separate Confluence site. The automated tests use a simulated Confluence. The account lookup by email, the setting and removal of space permissions, and sign-in with OAuth 2.0 have not been verified against a live site, so check these first.
+This is a beta release. Try it with a separate Confluence site first. The automated tests use a simulated Confluence. The account lookup by email, the setting and removal of space permissions, and sign-in with OAuth 2.0 have not been verified against a live site, so check these first.
 
 - Confluence Data Center and Server are not supported.
 - Only roles assigned in the course count, not those assigned in a category.

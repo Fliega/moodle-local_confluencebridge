@@ -34,6 +34,19 @@ class logger {
     public const DRYRUN = 'dryrun';
 
     /**
+     * The word people read for a status or an action. Unknown ones, for example of an earlier version, are shown as stored.
+     *
+     * @param string $kind 'status' or 'action'.
+     * @param string $value Stored value.
+     * @return string
+     */
+    public static function label(string $kind, string $value): string {
+        $key = $kind . '_' . $value;
+        return get_string_manager()->string_exists($key, 'local_confluencebridge')
+            ? get_string($key, 'local_confluencebridge') : $value;
+    }
+
+    /**
      * Add a log row.
      *
      * @param string $action Short action name such as publish or permissions.

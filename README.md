@@ -24,8 +24,8 @@ Moodle events, such as a new course, a changed enrolment or a role assignment, q
 nightly task covers changes that were missed. Both run through Moodle cron. When an enrolment ends, the next sync
 removes the space permissions that Moodle gave to that person.
 
-> **Status:** This is an alpha release. Test it with a separate Confluence site before using it in production. Some
-> parts have not been verified against a live Confluence site, see [Known limitations](#known-limitations).
+> **Status:** This is a beta release. It was tested with a stand-in for Confluence, not yet with a real Confluence site. Try it
+> with a separate site and in *Dry run* first.
 
 ## Features
 
@@ -95,16 +95,18 @@ and the alternatives are described in [Design choices](docs/design-choices.md).
 | Moodle | 4.5 LTS to 5.3 LTS |
 | PHP | 8.1 or later, as required by the Moodle release |
 | Databases | PostgreSQL and MariaDB (tested) |
-| Release | 0.1.5 (alpha) |
+| Release | 0.2.0 (beta) |
 | Dependencies | A Confluence Cloud site and an Atlassian account for Moodle. No other plugins. |
 
 ## Quality
 
-Version 0.1.5, 27 December 2026:
+Version 0.2.0, 27 December 2026. The trials with a large course, many courses, failures and the update were made with 0.1.5, which
+talks to Confluence in the same way:
 
 | What | How much |
 | --- | --- |
-| Unit tests | 186 tests with 1,274 checks on Moodle 5.3 (PostgreSQL and MariaDB) and Moodle 4.5 (PostgreSQL) |
+| Unit tests | 189 tests with 1,298 checks on Moodle 5.3 (PostgreSQL and MariaDB) and Moodle 4.5 (PostgreSQL) |
+| Browser tests | 6 scenarios with 69 steps in Chrome and in Firefox on Moodle 5.3, in Chrome on Moodle 4.5, with accessibility checks of the course panel |
 | Large course | 300 students with access for each person: 404 requests and 3 seconds for the first sync, 4 requests without changes |
 | Many courses | 128 courses connected in one cron run of 23 seconds, with 2,442 permissions |
 | Failures | Wrong token, no rights, request limit, outage, hanging server, cut and unreadable answers, redirects to other servers |
@@ -114,7 +116,7 @@ Version 0.1.5, 27 December 2026:
 
 All trials used a stand-in for Confluence that answers like the documented interface. Nothing was tested with a real
 Confluence site. Connecting one's own account with OAuth 2.0 was tried with a stand-in for the sign-in of Atlassian, and a site that
-uses OAuth 2.0 for the synchronisation was not tested. There are no automatic browser tests. These figures do not
+uses OAuth 2.0 for the synchronisation was not tested. These figures do not
 replace a trial with your own site. The [test plan](docs/TEST_PLAN.md) has all cases, the test data and the stand-in.
 
 ## Installation
@@ -192,7 +194,6 @@ The options of sites and rules, with their defaults, are listed in
 - The following parts have not been verified against a live Confluence site: the lookup of accounts by e-mail, the
   removal of individual space permissions, and OAuth through the Moodle OAuth 2 service.
   [Development](docs/development.md#unverified-parts) has the complete list.
-- A page that a teacher linked cannot be removed from the course again.
 - Atlassian hides e-mail addresses by default. Fields that hold the Atlassian account id are the reliable way to match
   people.
 - Confluence Data Center and Server are not supported.

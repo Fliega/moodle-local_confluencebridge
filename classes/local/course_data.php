@@ -27,13 +27,33 @@ namespace local_confluencebridge\local;
  */
 class course_data {
     /**
-     * Gather the data for one course.
+     * Gather the data for one course, in the language of the course or else of the site.
+     *
+     * The language of the person who started the sync does not count: the page is for everybody, and it would be written
+     * again each time that somebody with another language, or the nightly task, comes along.
      *
      * @param \stdClass $course Course record.
      * @param array $options Publish options (activities, participants, announcements).
      * @return array
      */
     public static function collect(\stdClass $course, array $options): array {
+        global $CFG;
+        $before = force_current_language(!empty($course->lang) ? $course->lang : $CFG->lang);
+        try {
+            return self::read($course, $options);
+        } finally {
+            force_current_language($before);
+        }
+    }
+
+    /**
+     * Read the data for one course in the current language.
+     *
+     * @param \stdClass $course Course record.
+     * @param array $options Publish options (activities, participants, announcements).
+     * @return array
+     */
+    private static function read(\stdClass $course, array $options): array {
         global $DB, $CFG;
         require_once($CFG->libdir . '/filelib.php');
         $data = [
@@ -44,6 +64,15 @@ class course_data {
             'summary' => trim(content_to_text($course->summary ?? '', (int) ($course->summaryformat ?? FORMAT_HTML))),
             'courseurl' => (new \moodle_url('/course/view.php', ['id' => $course->id]))->out(false),
             'notice' => get_string('pagenotice', 'local_confluencebridge'),
+            'labels' => [
+                'open' => get_string('pageopencourse', 'local_confluencebridge'),
+                'participants' => get_string('participants'),
+                'activities' => get_string('activities'),
+                'announcements' => get_string('namenews', 'forum'),
+                'section' => get_string('section'),
+                'activity' => get_string('activity'),
+                'type' => get_string('pagetype', 'local_confluencebridge'),
+            ],
         ];
         if (!empty($options['participants'])) {
             $context = \context_course::instance($course->id);
@@ -80,7 +109,7 @@ class course_data {
             foreach ($DB->get_records_sql($sql, $params, 0, 5) as $post) {
                 $data['announcements'][] = [
                     'subject' => $post->name,
-                    'date' => userdate($post->timemodified, '%d %B %Y'),
+                    'date' => userdate($post->timemodified, '%d %B %Y', \core_date::get_server_timezone()),
                     'url' => (new \moodle_url('/mod/forum/discuss.php', ['d' => $post->id]))->out(false),
                 ];
             }

@@ -114,7 +114,7 @@ foreach ($DB->get_records('local_confluencebridge_site', null, 'name') as $site)
         html_writer::link(new moodle_url($url, ['action' => 'edit', 'id' => $site->id]), get_string('edit')),
         html_writer::link(new moodle_url($url, ['action' => 'delete', 'id' => $site->id]), get_string('delete')),
     ];
-    $table->data[] = [s($site->name), s($site->siteurl), s($site->authtype),
+    $table->data[] = [s($site->name), s($site->siteurl), get_string('auth_' . $site->authtype, 'local_confluencebridge'),
         $site->enabled ? get_string('yes') : get_string('no'), implode(' | ', $actions)];
 }
 

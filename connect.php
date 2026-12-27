@@ -22,6 +22,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_confluencebridge\local\account_connector;
+use local_confluencebridge\local\logger;
+
 require_once(__DIR__ . '/../../config.php');
 
 require_login();
@@ -42,41 +45,51 @@ if (!$siteid || !isset($sites[$siteid])) {
     $siteid = (int) reset($sites)->id;
 }
 $site = $sites[$siteid];
-$issuer = \core\oauth2\api::get_issuer((int) $site->issuerid);
-$client = \core\oauth2\api::get_user_oauth_client($issuer, $url, 'read:me offline_access', true);
+$name = s($site->name);
+$connector = new account_connector($site);
 
-if (optional_param('disconnect', 0, PARAM_BOOL) && confirm_sesskey()) {
-    $DB->delete_records('local_confluencebridge_account', ['userid' => $USER->id, 'siteid' => $siteid]);
-    redirect($url, get_string('disconnected', 'local_confluencebridge'), 0, \core\output\notification::NOTIFY_SUCCESS);
+if (optional_param('disconnect', 0, PARAM_BOOL)) {
+    require_sesskey();
+    $connector->disconnect();
+    redirect($url, get_string('disconnected', 'local_confluencebridge'), null, \core\output\notification::NOTIFY_SUCCESS);
+}
+if (optional_param('error', '', PARAM_RAW) !== '') {
+    // Atlassian sends people back like this when they do not allow it.
+    redirect($url, get_string('error_connectdeclined', 'local_confluencebridge'), null, \core\output\notification::NOTIFY_WARNING);
+}
+if (optional_param('oauth2code', '', PARAM_RAW) !== '') {
+    require_sesskey();
+    try {
+        $connector->connect();
+    } catch (moodle_exception $e) {
+        logger::log('connect', logger::ERROR, $e->getMessage(), null, (int) $site->id, (int) $USER->id);
+        redirect($url, get_string('error_connectfailed', 'local_confluencebridge'), null, \core\output\notification::NOTIFY_ERROR);
+    }
+    redirect($url, get_string('connected', 'local_confluencebridge', $name), null, \core\output\notification::NOTIFY_SUCCESS);
 }
 
-if (!$client->is_logged_in()) {
-    echo $OUTPUT->header();
-    echo $OUTPUT->heading(get_string('connectaccount', 'local_confluencebridge'));
-    echo html_writer::tag('p', get_string('connectaccount_intro', 'local_confluencebridge', s($site->name)));
-    echo $OUTPUT->single_button($client->get_login_url(), get_string('connectnow', 'local_confluencebridge'), 'get');
-    echo $OUTPUT->footer();
-    exit;
-}
-
-$me = json_decode((string) $client->get('https://api.atlassian.com/me'), true);
-$accountid = $me['account_id'] ?? '';
-if ($accountid === '') {
-    throw new moodle_exception('error_connectfailed', 'local_confluencebridge');
-}
-$DB->delete_records('local_confluencebridge_account', ['userid' => $USER->id, 'siteid' => $siteid]);
-$DB->insert_record('local_confluencebridge_account', (object) [
-    'userid' => $USER->id, 'siteid' => $siteid, 'accountid' => $accountid, 'source' => 'oauth', 'timecreated' => time()]);
-\local_confluencebridge\local\logger::log('connect', 'ok', 'User connected an Atlassian account.', null, $siteid, $USER->id);
+$account = $connector->account();
+$byperson = $account && $account->source === 'oauth';
+$field = $connector->other_way();
 
 echo $OUTPUT->header();
-echo $OUTPUT->notification(
-    get_string('connected', 'local_confluencebridge', s($site->name)),
-    \core\output\notification::NOTIFY_SUCCESS
-);
-echo $OUTPUT->single_button(
-    new moodle_url($url, ['disconnect' => 1, 'sesskey' => sesskey()]),
-    get_string('disconnect', 'local_confluencebridge'),
-    'post'
-);
+echo $OUTPUT->heading(get_string('connectaccount', 'local_confluencebridge'));
+if ($byperson) {
+    echo html_writer::tag('p', get_string('connected', 'local_confluencebridge', $name));
+    echo html_writer::tag('p', $field === null ? get_string('disconnect_end', 'local_confluencebridge')
+        : get_string('disconnect_field', 'local_confluencebridge', s($field)));
+    echo $OUTPUT->single_button(
+        new moodle_url($url, ['disconnect' => 1, 'sesskey' => sesskey()]),
+        get_string('disconnect', 'local_confluencebridge'),
+        'post'
+    );
+} else {
+    echo html_writer::tag('p', get_string('connectaccount_intro', 'local_confluencebridge', $name));
+    if ($account && $account->source === 'manual') {
+        echo html_writer::tag('p', get_string('account_manual', 'local_confluencebridge'));
+    } else if ($field !== null) {
+        echo html_writer::tag('p', get_string('account_field', 'local_confluencebridge', s($field)));
+    }
+    echo $OUTPUT->single_button($connector->login_url(), get_string('connectnow', 'local_confluencebridge'), 'get');
+}
 echo $OUTPUT->footer();

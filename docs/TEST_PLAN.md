@@ -121,6 +121,12 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
 - [ ] TP-44 Groups mode with `student:view:moodle-group-4990`: the group is found. With a group that does not exist, the log names it.
   Auto: `test_many_groups`
 - [ ] TP-45 Delete the data of a person with *Data requests*. The account is gone, and the permission in Confluence is taken back.
+- [ ] TP-78 A learner of a course in a rule connects their own account under *Preferences > Connect my Atlassian account*, opens the page again,
+  disconnects, opens it twice more and connects another account. Opening the page changes nothing. After *Disconnect* no account is stored, a sync
+  of the course is waiting, and the page offers *Connect with Atlassian*. With *Identify people by* e-mail, the page says before and after that
+  Moodle looks for the account by this field; with *Look up accounts by e-mail* off it does not say so. Auto: `account_connector_test`
+- [ ] TP-79 Refuse the consent at Atlassian, let the token endpoint answer 500, and let `/me` answer without an account id. Each time a message
+  says that nothing was connected, and the account from before stays. Auto: `test_unusable_answer`
 - [ ] TP-46 (real site) Three people with a visible e-mail address, a hidden one, and a field with the account id. The log is right about each.
 - [ ] TP-47 (real site) Open the space as a person of each level: view, comment, edit, admin.
 

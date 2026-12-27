@@ -33,6 +33,10 @@ Permissions and sync:
 
 Pages in Moodle:
 
+- *Connect my Atlassian account* sent people to a page that asked them to log out, and connected nothing. It works now.
+- *Disconnect* only removed the entry and would have connected the same account again at once. An account is only connected after pressing the
+  button now, the sign-in at Atlassian is not kept, and the courses of the person are synchronised soon, which takes the access back. The page
+  says whether Moodle can still find an account by a profile field.
 - The Confluence panel of a course no longer fails after its Confluence site was deleted, or after the course moved to another site. The
   upgrade removes connections that belong to deleted sites.
 - Links between Confluence pages lead to Confluence, also in pages that are shown in Moodle.

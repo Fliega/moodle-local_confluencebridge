@@ -104,7 +104,7 @@ Version 0.1.5, 27 December 2026:
 
 | What | How much |
 | --- | --- |
-| Unit tests | 178 tests with 1,242 checks on Moodle 5.3 (PostgreSQL and MariaDB) and Moodle 4.5 (PostgreSQL) |
+| Unit tests | 185 tests with 1,273 checks on Moodle 5.3 (PostgreSQL and MariaDB) and Moodle 4.5 (PostgreSQL) |
 | Large course | 300 students with access for each person: 404 requests and 3 seconds for the first sync, 4 requests without changes |
 | Many courses | 128 courses connected in one cron run of 23 seconds, with 2,442 permissions |
 | Failures | Wrong token, no rights, request limit, outage, hanging server, cut and unreadable answers, redirects to other servers |
@@ -113,7 +113,8 @@ Version 0.1.5, 27 December 2026:
 | Update | 100,000 connections of 0.1.4 updated in less than a second |
 
 All trials used a stand-in for Confluence that answers like the documented interface. Nothing was tested with a real
-Confluence site, and signing in with OAuth 2.0 was not tested. There are no automatic browser tests. These figures do not
+Confluence site. Connecting one's own account with OAuth 2.0 was tried with a stand-in for the sign-in of Atlassian, and a site that
+uses OAuth 2.0 for the synchronisation was not tested. There are no automatic browser tests. These figures do not
 replace a trial with your own site. The [test plan](docs/TEST_PLAN.md) has all cases, the test data and the stand-in.
 
 ## Installation

@@ -24,6 +24,8 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+$string['account_field'] = 'Without your own connection, Moodle looks for your account by the field "{$a}" of your profile. If it finds one, that account gets the access.';
+$string['account_manual'] = 'An administrator has assigned an Atlassian account to you. Your own connection replaces it.';
 $string['accountemail'] = 'Atlassian account e-mail';
 $string['addrule'] = 'Add rule';
 $string['addsite'] = 'Add Confluence site';
@@ -67,13 +69,16 @@ $string['courseid'] = 'Course ID';
 $string['coursenav'] = 'Confluence';
 $string['deleted'] = 'Deleted.';
 $string['disconnect'] = 'Disconnect';
-$string['disconnected'] = 'Your Atlassian account was disconnected.';
+$string['disconnect_end'] = 'After you disconnect, Moodle takes back the access that this account got for your courses.';
+$string['disconnect_field'] = 'After you disconnect, Moodle takes back the access that this account got for your courses. It then looks for your account by the field "{$a}" of your profile again, and the account it finds gets the access, even if it is the same one. If you do not want this, ask your administrator.';
+$string['disconnected'] = 'Your Atlassian account was disconnected. Its access to the spaces of your courses is taken back soon.';
 $string['dryrun'] = 'Dry run';
 $string['dryrun_desc'] = 'Read from Confluence but change nothing there. The activity log shows what would have happened. Switch this on when you try a new rule.';
 $string['editrule'] = 'Edit rule';
 $string['editsite'] = 'Edit Confluence site';
 $string['enabled'] = 'Enabled';
 $string['error_badurl'] = 'That does not look like a link to a Confluence page. Open the page in Confluence and copy the address from the browser bar. Short links (/wiki/x/...) are not supported.';
+$string['error_connectdeclined'] = 'Your account was not connected, because the sign-in at Atlassian was cancelled or refused.';
 $string['error_connectfailed'] = 'Atlassian did not tell us who you are. Try again, or ask your administrator to check the OAuth service.';
 $string['error_email'] = 'Enter the e-mail address of the Atlassian account that owns the API token.';
 $string['error_https'] = 'The site address must start with https:// and include the host name.';

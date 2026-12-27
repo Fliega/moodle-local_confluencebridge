@@ -60,7 +60,7 @@ site and should be checked first.
 3. **Removing a permission** assumes each permission entry has its own id.
 4. **Group ids** are found through a name lookup. The permission subject needs the id.
 5. **OAuth endpoint parameters** (`audience`, `prompt`, scopes) were taken from Atlassian's documentation, not tried
-   through Moodle's OAuth 2 service.
+   with Atlassian. The personal connection was tried through Moodle's OAuth 2 service with a stand-in for the sign-in.
 6. **Role assignments** are read from the course context only. Roles assigned in a category are not seen.
 
 Reports from real installations, positive or negative, are welcome.

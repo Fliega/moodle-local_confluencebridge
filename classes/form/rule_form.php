@@ -41,14 +41,14 @@ class rule_form extends \moodleform {
 
         $mform->addElement('header', 'h_where', get_string('rule_where', 'local_confluencebridge'));
         $mform->addElement('text', 'name', get_string('rulename', 'local_confluencebridge'), ['size' => 50]);
-        $mform->setType('name', PARAM_TEXT);
+        $mform->setType('name', PARAM_RAW_TRIMMED);
         $mform->addRule('name', null, 'required', null, 'client');
 
         $mform->addElement(
             'select',
             'siteid',
             get_string('site', 'local_confluencebridge'),
-            $DB->get_records_menu('local_confluencebridge_site', null, 'name', 'id, name')
+            array_map('s', $DB->get_records_menu('local_confluencebridge_site', null, 'name', 'id, name'))
         );
 
         $mform->addElement('select', 'scopetype', get_string('scope', 'local_confluencebridge'), [

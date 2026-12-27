@@ -80,5 +80,14 @@ function xmldb_local_confluencebridge_upgrade($oldversion): bool {
         upgrade_plugin_savepoint(true, 2026122300, 'local', 'confluencebridge');
     }
 
+    if ($oldversion < 2026122700) {
+        // Connections of sites that were deleted. The panel of these courses could not be opened.
+        \local_confluencebridge\local\site_repository::delete_links(
+            'siteid NOT IN (SELECT id FROM {local_confluencebridge_site})'
+        );
+
+        upgrade_plugin_savepoint(true, 2026122700, 'local', 'confluencebridge');
+    }
+
     return true;
 }

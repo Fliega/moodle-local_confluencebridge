@@ -37,8 +37,8 @@ Both belong to the Confluence site, because each site can use a different method
 The e-mail lookup is the less reliable method. It searches Confluence for the full name of the person and compares the
 e-mail addresses of the results. Atlassian lets each person decide who sees their address, so the lookup succeeds only
 when the address is visible to the connected account and matches exactly. Otherwise the person gets no access, and the
-log shows how many people could not be matched. At most 200 lookups are made per sync. Fields with account ids do not
-have these limits.
+log shows how many people could not be matched. At most 200 lookups are made per run; the next run follows a minute
+later and goes on with the others. Fields with account ids do not have these limits.
 
 ## How to get account ids into Moodle
 

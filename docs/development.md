@@ -13,6 +13,7 @@ classes/privacy     privacy provider
 db/                 tables, capabilities, events, tasks, caches
 templates/          mustache
 tests/              PHPUnit tests, tests/fixtures/fake_transport.php
+tests/fixtures/     fake answers, a stand-in server for Confluence and test data
 dev/                helper scripts, not part of the plugin runtime
 ```
 
@@ -34,6 +35,9 @@ vendor/bin/phpunit --testsuite local_confluencebridge_testsuite
 
 `tests/fixtures/fake_transport.php` plays back canned Confluence responses and records every request, so tests can
 assert on what would have been sent.
+
+`tests/fixtures/confluence_server.php` is a stand-in for Confluence Cloud that a test site can connect to. The
+[test plan](TEST_PLAN.md) describes how to start it, how to create a large course, and all cases for a check by hand.
 
 ## CI
 

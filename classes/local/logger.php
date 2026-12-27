@@ -59,7 +59,7 @@ class logger {
             'userid' => $userid,
             'action' => substr($action, 0, 50),
             'status' => $status,
-            'message' => substr($message, 0, 4000),
+            'message' => \core_text::substr(fix_utf8($message), 0, 4000),
             'timecreated' => time(),
         ]);
     }

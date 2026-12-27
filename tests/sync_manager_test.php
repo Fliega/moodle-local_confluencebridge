@@ -48,6 +48,12 @@ final class sync_manager_test extends \advanced_testcase {
     private array $otherspaces = [];
     /** @var int Status the fake Confluence answers with when a permission is removed. */
     private int $removestatus = 204;
+    /** @var response|null What the fake Confluence answers instead of the permissions of a space. */
+    private ?response $listanswer = null;
+    /** @var int|null After so many requests to add a permission, Confluence limits them. */
+    private ?int $limit = null;
+    /** @var string Status of the course page in the fake Confluence. */
+    private string $pagestatus = 'current';
     /** @var int Status the fake Confluence answers with when a page is updated. */
     private int $updatestatus = 200;
 
@@ -111,6 +117,9 @@ final class sync_manager_test extends \advanced_testcase {
                 return new response(200, json_encode(['results' => $found]));
             })
             ->on('POST /wiki/rest/api/space/', function (array $r) {
+                if ($this->limit !== null && $this->limit-- <= 0) {
+                    return new response(429, '{}', ['Retry-After' => '120']);
+                }
                 $body = json_decode($r['body'], true);
                 $this->permissions[] = ['id' => (string) (count($this->fake->requests) + 100), 'subject' => $body['subject'],
                     'operation' => $body['operation'], 'space' => $this->space_in($r['url'])];
@@ -124,9 +133,13 @@ final class sync_manager_test extends \advanced_testcase {
             ->json('GET /wiki/api/v2/spaces/900/pages', ['results' => []])
             ->json('POST /wiki/api/v2/pages', ['id' => '1234'])
             ->on('PUT /wiki/api/v2/pages/1234', fn() => new response($this->updatestatus, '{"id": "1234"}'))
-            ->json('GET /wiki/api/v2/pages/1234', ['id' => '1234', 'version' => ['number' => 1]])
+            ->on('GET /wiki/api/v2/pages/1234', fn() => new response(200, json_encode(['id' => '1234',
+                'status' => $this->pagestatus, 'version' => ['number' => 1]])))
             ->json('GET /wiki/rest/api/group', ['results' => [['id' => 'g-students', 'name' => 'moodle-C1-students']]])
             ->on('GET /wiki/rest/api/space/', function (array $r) {
+                if ($this->listanswer) {
+                    return $this->listanswer;
+                }
                 $out = [];
                 foreach ($this->permissions as $p) {
                     if (isset($p['space']) && $p['space'] !== $this->space_in($r['url'])) {
@@ -600,6 +613,13 @@ final class sync_manager_test extends \advanced_testcase {
         $this->assertSame(1, $DB->count_records('local_confluencebridge_grant'));
 
         $this->removestatus = 204;
+        // An answer that cannot be read, or without permissions, does not mean that there are none.
+        foreach (['<html>Maintenance</html>', '{"key":"M1"}'] as $body) {
+            $this->listanswer = new response(200, $body);
+            (new revoke_access())->execute();
+            $this->assertSame(1, $DB->count_records('local_confluencebridge_grant'));
+        }
+        $this->listanswer = null;
         (new revoke_access())->execute();
         $this->assertCount(1, $this->permissions);
         $this->assertSame('confluence-admins', $this->permissions[0]['subject']['identifier']);
@@ -756,5 +776,100 @@ final class sync_manager_test extends \advanced_testcase {
             [get_string('sync_createspacedry', 'local_confluencebridge', ['key' => $key, 'name' => 'A & B'])],
             sync_manager::run((int) $course->id)['messages']
         );
+    }
+
+    /**
+     * After "too many requests" the sync stops at once, and the rest follows by itself after the time Confluence asks for.
+     */
+    public function test_rate_limit(): void {
+        $this->make_users_rule();
+        $course = $this->getDataGenerator()->create_course();
+        foreach (['acc-a', 'acc-b', 'acc-c', 'acc-d'] as $accountid) {
+            $this->getDataGenerator()->enrol_user($this->make_person($accountid)->id, $course->id, 'student');
+        }
+        $this->limit = 1;
+        $this->expectOutputRegex('/Stopped/');
+        $task = new sync_course();
+        $task->set_custom_data(['courseid' => $course->id]);
+        $task->execute();
+        $this->assertCount(1, $this->permissions);
+        $this->assertCount(2, $this->fake->sent('POST', '/permission'));
+        $waiting = \core\task\manager::get_adhoc_tasks(sync_course::class);
+        $this->assertCount(1, $waiting);
+        $again = reset($waiting);
+        $this->assertGreaterThan(time() + 100, $again->get_next_run_time());
+
+        $this->limit = null;
+        $again->execute();
+        $this->assertCount(4, $this->permissions);
+        $this->assertCount(1, \core\task\manager::get_adhoc_tasks(sync_course::class));
+    }
+
+    /**
+     * The same when access is taken back.
+     */
+    public function test_rate_limit_when_access_ends(): void {
+        global $DB;
+        $this->make_users_rule();
+        $course = $this->getDataGenerator()->create_course();
+        foreach (['acc-a', 'acc-b', 'acc-c'] as $accountid) {
+            $this->getDataGenerator()->enrol_user($this->make_person($accountid)->id, $course->id, 'student');
+        }
+        sync_manager::run($course->id);
+        delete_course($course, false);
+        $DB->delete_records('task_adhoc');
+        $this->removestatus = 429;
+        (new revoke_access())->execute();
+        $this->assertCount(1, $this->fake->sent('DELETE'));
+        $this->assertSame(3, $DB->count_records('local_confluencebridge_grant'));
+        $waiting = \core\task\manager::get_adhoc_tasks(revoke_access::class);
+        $this->assertCount(1, $waiting);
+        $this->removestatus = 204;
+        reset($waiting)->execute();
+        $this->assertSame([], $this->permissions);
+        $this->assertSame(0, $DB->count_records('local_confluencebridge_grant'));
+    }
+
+    /**
+     * People behind the first 200 without an account are looked up in the next run, not never.
+     */
+    public function test_lookups_go_on(): void {
+        global $DB;
+        $this->make_users_rule();
+        $course = $this->getDataGenerator()->create_course();
+        for ($i = 1; $i <= 203; $i++) {
+            $user = $this->getDataGenerator()->create_user(['firstname' => 'P' . $i, 'email' => "p$i@acme.test"]);
+            $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        }
+        $this->fake->on('GET /wiki/rest/api/search/user', function (array $r): response {
+            $hit = ['user' => ['email' => 'p203@acme.test', 'accountId' => 'acc-203']];
+            return new response(200, json_encode(['results' => str_contains(urldecode($r['url']), '"P203 ') ? [$hit] : []]));
+        });
+        $result = sync_manager::run((int) $course->id);
+        $this->assertSame([], $this->permissions);
+        $this->assertCount(200, $this->fake->sent('GET', '/search/user'));
+        $this->assertContains(get_string('sync_lookuplater', 'local_confluencebridge', 3), $result['messages']);
+        $this->assertContains(get_string('sync_unmatched', 'local_confluencebridge', 200), $result['messages']);
+
+        $result = sync_manager::run((int) $course->id, null, $result['again']['after']);
+        $this->assertCount(203, $this->fake->sent('GET', '/search/user'));
+        $this->assertSame('acc-203', $this->permissions[0]['subject']['identifier']);
+        $this->assertNull($result['again']);
+        $this->assertSame(1, $DB->count_records('local_confluencebridge_account'));
+    }
+
+    /**
+     * A course page that somebody deleted in Confluence is written again.
+     */
+    public function test_deleted_page_is_written_again(): void {
+        $this->make_rule();
+        $course = $this->getDataGenerator()->create_course();
+        sync_manager::run($course->id);
+        $this->pagestatus = 'trashed';
+        $result = sync_manager::run($course->id);
+        $this->assertSame('ok', $result['status']);
+        $this->assertContains(get_string('sync_pagegone', 'local_confluencebridge'), $result['messages']);
+        $this->assertCount(2, $this->fake->sent('POST', '/wiki/api/v2/pages'));
+        $this->assertCount(0, $this->fake->sent('PUT'));
     }
 }

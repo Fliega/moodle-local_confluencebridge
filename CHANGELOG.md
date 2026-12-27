@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.1.5 (alpha) - 2026-12-26
+
+Permissions and sync:
+
+- An answer that is not from Confluence, such as the maintenance page of a proxy, counted as "nothing found". *Test connection* said that
+  everything works, and when somebody left a course at that moment, their access stayed in Confluence for good, because Moodle forgot that it
+  had given it. Such an answer is an error now, the permissions stay on the list and are taken back by the next run. The same applies when
+  Confluence does not show the permissions of a space to the account.
+- A group behind the first 4,000 groups was reported as missing, and its access was removed. All groups are read now.
+- When Confluence limits the number of requests or does not answer, the sync stops instead of sending all other requests as well. It goes on by
+  itself after the time Confluence asks for.
+- In courses with more than 200 people without a known account, the later ones were reported as unmatched and never looked up. The next run,
+  a minute later, goes on with them.
+- Courses with very long names can be connected. Their sync always ended with an error.
+- A course page that somebody deleted in Confluence is written again. Before, every later sync of the course failed.
+- Control characters in a course description no longer make Confluence refuse the page.
+- An error message with letters such as umlauts could stop the sync before the error was written to the log.
+
+Pages in Moodle:
+
+- The Confluence panel of a course no longer fails after its Confluence site was deleted, or after the course moved to another site. The
+  upgrade removes connections that belong to deleted sites.
+- Links between Confluence pages lead to Confluence, also in pages that are shown in Moodle.
+- Addresses such as `/wiki/pages/viewpage.action?pageId=123` can be linked.
+- While Confluence is slow, other Moodle pages of the same person no longer wait for it.
+- Names of sites and rules such as "p<0.05" are kept.
+
 ## 0.1.4 (alpha)
 
 - The cache of page contents has a name on the cache administration page of Moodle.

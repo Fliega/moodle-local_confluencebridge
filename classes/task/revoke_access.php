@@ -26,6 +26,9 @@ use local_confluencebridge\local\grant_store;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class revoke_access extends \core\task\adhoc_task {
+    /** @var int After so many runs in a row, the rest waits for the nightly task. */
+    private const MAX_ATTEMPTS = 50;
+
     /**
      * Queue the task, once. If one is already waiting nothing is added.
      *
@@ -37,6 +40,13 @@ class revoke_access extends \core\task\adhoc_task {
 
     #[\Override]
     public function execute() {
-        grant_store::revoke_released();
+        $attempt = (int) ($this->get_custom_data()->attempt ?? 0) + 1;
+        $wait = grant_store::revoke_released();
+        if ($wait && $attempt <= self::MAX_ATTEMPTS) {
+            $task = new self();
+            $task->set_custom_data(['attempt' => $attempt]);
+            $task->set_next_run_time(time() + $wait);
+            \core\task\manager::queue_adhoc_task($task);
+        }
     }
 }

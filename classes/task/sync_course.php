@@ -26,6 +26,9 @@ use local_confluencebridge\local\sync_manager;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class sync_course extends \core\task\adhoc_task {
+    /** @var int After so many runs in a row, the rest waits for the nightly task. */
+    private const MAX_ATTEMPTS = 50;
+
     /**
      * Queue a sync for a course, once. If one is already waiting nothing is added.
      *
@@ -45,7 +48,15 @@ class sync_course extends \core\task\adhoc_task {
     #[\Override]
     public function execute() {
         $data = $this->get_custom_data();
-        $result = sync_manager::run((int) $data->courseid, $this->get_userid());
+        $result = sync_manager::run((int) $data->courseid, $this->get_userid(), (int) ($data->after ?? 0));
+        $attempt = (int) ($data->attempt ?? 0) + 1;
+        if (!empty($result['again']) && $attempt <= self::MAX_ATTEMPTS) {
+            $task = new self();
+            $task->set_custom_data(['courseid' => $data->courseid, 'after' => $result['again']['after'], 'attempt' => $attempt]);
+            $task->set_userid($this->get_userid());
+            $task->set_next_run_time(time() + $result['again']['delay']);
+            \core\task\manager::queue_adhoc_task($task);
+        }
         mtrace('local_confluencebridge course ' . $data->courseid . ': ' . $result['status'] . ' - ' .
             implode(' | ', $result['messages']));
     }

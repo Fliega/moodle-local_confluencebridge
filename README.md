@@ -95,8 +95,25 @@ and the alternatives are described in [Design choices](docs/design-choices.md).
 | Moodle | 4.5 LTS to 5.3 LTS |
 | PHP | 8.1 or later, as required by the Moodle release |
 | Databases | PostgreSQL and MariaDB (tested) |
-| Release | 0.1.4 (alpha) |
+| Release | 0.1.5 (alpha) |
 | Dependencies | A Confluence Cloud site and an Atlassian account for Moodle. No other plugins. |
+
+## Quality
+
+Version 0.1.5, 26 December 2026:
+
+| What | How much |
+| --- | --- |
+| Unit tests | 147 tests with 429 checks on Moodle 5.3 (PostgreSQL and MariaDB) and Moodle 4.5 (PostgreSQL) |
+| Large course | 300 students with access for each person: 404 requests and 3 seconds for the first sync, 4 requests without changes |
+| Many courses | 128 courses connected in one cron run of 23 seconds, with 2,442 permissions |
+| Failures | Wrong token, no rights, request limit, outage, hanging server, cut and unreadable answers, redirects to other servers |
+| Security | Pages with scripts, frames and event handlers; requests to internal addresses; token searched in all tables, pages and logs |
+| Update | 100,000 connections of 0.1.4 updated in less than a second |
+
+All trials used a stand-in for Confluence that answers like the documented interface. Nothing was tested with a real
+Confluence site, and signing in with OAuth 2.0 was not tested. There are no automatic browser tests. These figures do not
+replace a trial with your own site. The [test plan](docs/TEST_PLAN.md) has all cases, the test data and the stand-in.
 
 ## Installation
 
@@ -142,6 +159,7 @@ The options of sites and rules, with their defaults, are listed in
 | [Design choices](docs/design-choices.md) | Decisions, alternatives and all options |
 | [Troubleshooting](docs/troubleshooting.md) | Messages, causes and solutions |
 | [Development](docs/development.md) | Code layout, tests, unverified parts |
+| [Test plan](docs/TEST_PLAN.md) | Cases for a check by hand, test data, real test |
 
 ## Capabilities
 
@@ -172,6 +190,7 @@ The options of sites and rules, with their defaults, are listed in
 - The following parts have not been verified against a live Confluence site: the lookup of accounts by e-mail, the
   removal of individual space permissions, and OAuth through the Moodle OAuth 2 service.
   [Development](docs/development.md#unverified-parts) has the complete list.
+- A page that a teacher linked cannot be removed from the course again.
 - Atlassian hides e-mail addresses by default. Fields that hold the Atlassian account id are the reliable way to match
   people.
 - Confluence Data Center and Server are not supported.

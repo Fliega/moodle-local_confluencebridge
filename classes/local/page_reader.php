@@ -43,7 +43,7 @@ class page_reader {
             $base = ($page['_links']['base'] ?? $site->siteurl . '/wiki');
             $data = json_encode([
                 'title' => $page['title'] ?? $pageid,
-                'html' => $page['body']['view']['value'] ?? '',
+                'html' => self::complete_links((string) ($page['body']['view']['value'] ?? ''), $site->siteurl),
                 'external' => $base . ($page['_links']['webui'] ?? ''),
                 'spaceid' => (string) ($page['spaceId'] ?? ''),
             ]);
@@ -55,6 +55,22 @@ class page_reader {
             throw new \moodle_exception('error_pageoutofscope', 'local_confluencebridge');
         }
         return $page;
+    }
+
+    /**
+     * Links inside Confluence have no server name. In Moodle they would lead to a page that does not exist there.
+     *
+     * @param string $html Page as shown in Confluence.
+     * @param string $siteurl Address of the site.
+     * @return string
+     */
+    private static function complete_links(string $html, string $siteurl): string {
+        $server = s(preg_replace('~^(https://[^/]+).*$~i', '$1', $siteurl));
+        return preg_replace_callback('~<a\s[^>]*>~i', static fn(array $tag): string => preg_replace(
+            '~(\shref\s*=\s*["\'])/(?!/)~i',
+            '${1}' . $server . '/',
+            $tag[0]
+        ), $html) ?? $html;
     }
 
     /**

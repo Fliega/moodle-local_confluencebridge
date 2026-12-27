@@ -32,11 +32,20 @@ final class rule_form_test extends \advanced_testcase {
      * Fields that are hidden for the chosen settings are not sent by the browser.
      */
     public function test_hidden_fields_are_optional(): void {
+        global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
+        $siteid = $DB->insert_record('local_confluencebridge_site', (object) [
+            'name' => '<b>Wiki</b>', 'siteurl' => 'https://a.atlassian.net', 'secret' => '']);
         $form = new rule_form();
         $data = ['name' => 'All courses', 'scopetype' => 0, 'linkmode' => 'ownspace', 'permmode' => 'none'];
         $this->assertSame([], $form->validation($data, []));
+        rule_form::mock_submit(['name' => 'Tests with p<0.05', 'scopetype' => 0, 'permmode' => 'none', 'linkmode' => 'ownspace',
+            'siteid' => $siteid]);
+        $form = new rule_form();
+        $this->assertSame('Tests with p<0.05', $form->get_data()->name);
+        $this->assertStringContainsString('&lt;b&gt;Wiki&lt;/b&gt;', $form->render());
+        $this->assertStringNotContainsString('<b>Wiki', $form->render());
         $this->assertArrayHasKey('sharedspacekey', $form->validation(['linkmode' => 'existing'] + $data, []));
         $this->assertArrayHasKey('rolemap', $form->validation(['permmode' => 'users'] + $data, []));
     }

@@ -31,6 +31,10 @@ use local_confluencebridge\http\transport;
 class client {
     /** @var int Never follow more than this many result pages. */
     private const MAX_PAGES = 20;
+    /** @var int Groups are read completely, up to 100,000 of them. */
+    private const MAX_GROUP_PAGES = 500;
+    /** @var string[]|null Group ids by name in lower case, read once. */
+    private ?array $groups = null;
 
     /** @var connection The site we talk to. */
     private connection $connection;
@@ -76,7 +80,17 @@ class client {
         if (!$response->ok()) {
             throw $this->error_from($response, $method, $path);
         }
-        return $response->json() ?? [];
+        $data = $response->json();
+        if ($data === null && $method === 'GET') {
+            // For example the page of a proxy, a login or a maintenance. It must not pass for "nothing found".
+            throw new api_exception(
+                get_string('api_notjson', 'local_confluencebridge'),
+                $response->status,
+                null,
+                $method . ' ' . $path
+            );
+        }
+        return $data ?? [];
     }
 
     /**
@@ -98,7 +112,7 @@ class client {
             default => get_string('api_other', 'local_confluencebridge', $status),
         };
         $retry = $response->header('retry-after');
-        $detail = $method . ' ' . $path . ' -> ' . $status . ' ' . substr($response->body, 0, 500);
+        $detail = $method . ' ' . $path . ' -> ' . $status . ' ' . \core_text::substr(fix_utf8($response->body), 0, 500);
         return new api_exception($hint, $status, $retry !== null ? (int) $retry : null, $detail);
     }
 
@@ -255,7 +269,11 @@ class client {
      */
     public function get_space_permissions(string $spacekey): array {
         $data = $this->request('GET', '/wiki/rest/api/space/' . rawurlencode($spacekey), ['expand' => 'permissions']);
-        return self::flatten_permissions($data['permissions'] ?? []);
+        if (!isset($data['permissions'])) {
+            // Confluence leaves them out for accounts that may not see them. That is not the same as a space without permissions.
+            throw new api_exception(get_string('api_nopermissions', 'local_confluencebridge', $spacekey), 403);
+        }
+        return self::flatten_permissions($data['permissions']);
     }
 
     /**
@@ -323,20 +341,20 @@ class client {
      * @return string|null Group id, or null when there is no such group.
      */
     public function find_group_id(string $name): ?string {
-        $start = 0;
-        for ($i = 0; $i < self::MAX_PAGES; $i++) {
-            $data = $this->request('GET', '/wiki/rest/api/group', ['start' => $start, 'limit' => 200]);
-            foreach (($data['results'] ?? []) as $group) {
-                if (strcasecmp((string) ($group['name'] ?? ''), $name) === 0) {
-                    return (string) ($group['id'] ?? '');
+        if ($this->groups === null) {
+            $groups = [];
+            for ($i = 0; $i < self::MAX_GROUP_PAGES; $i++) {
+                $data = $this->request('GET', '/wiki/rest/api/group', ['start' => $i * 200, 'limit' => 200]);
+                foreach (($data['results'] ?? []) as $group) {
+                    $groups += [\core_text::strtolower((string) ($group['name'] ?? '')) => (string) ($group['id'] ?? '')];
+                }
+                if (count($data['results'] ?? []) < 200) {
+                    break;
                 }
             }
-            if (empty($data['results']) || count($data['results']) < 200) {
-                break;
-            }
-            $start += 200;
+            $this->groups = $groups;
         }
-        return null;
+        return $this->groups[\core_text::strtolower($name)] ?? null;
     }
 
     /**

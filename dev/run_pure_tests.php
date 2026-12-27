@@ -43,6 +43,28 @@ class moodle_exception extends Exception {
     }
 }
 
+function get_string($id, $component = '', $a = null) {
+    static $string = [];
+    if (!$string) {
+        require(dirname(__DIR__) . '/lang/en/local_confluencebridge.php');
+    }
+    $values = ['{$a}' => is_scalar($a) ? $a : ''];
+    foreach (is_scalar($a) ? [] : (array) $a as $name => $value) {
+        $values['{$a->' . $name . '}'] = $value;
+    }
+    return strtr($string[$id], $values);
+}
+
+function fix_utf8($text) {
+    return mb_scrub(str_replace("\0", '', $text), 'UTF-8');
+}
+
+class core_text {
+    public static function __callStatic($name, $arguments) {
+        return ('mb_' . $name)(...$arguments);
+    }
+}
+
 class AssertionFailed extends Exception {
 }
 

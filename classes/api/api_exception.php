@@ -42,4 +42,23 @@ class api_exception extends \moodle_exception {
         $this->retryafter = $retryafter;
         parent::__construct('apierror', 'local_confluencebridge', '', $message, $detail);
     }
+
+    /**
+     * How long to wait after too many requests: as long as Confluence asks for, at least a minute, at most an hour.
+     *
+     * @return int Seconds.
+     */
+    public function wait(): int {
+        return min(HOURSECS, max(MINSECS, (int) $this->retryafter));
+    }
+
+    /**
+     * Whether the next request would most likely fail as well: no connection, wrong credentials, too many requests or an
+     * outage. The work has to stop then, instead of waiting for each of hundreds of requests.
+     *
+     * @return bool
+     */
+    public function concerns_all(): bool {
+        return in_array($this->status, [0, 200, 401, 429], true) || $this->status >= 500;
+    }
 }

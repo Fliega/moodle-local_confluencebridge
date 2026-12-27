@@ -185,10 +185,11 @@ class grant_store {
     /**
      * Remove all released permissions from Confluence. What fails is tried again the next time.
      *
-     * @return void
+     * @return int Seconds after which the rest should follow because Confluence limits the number of requests, otherwise 0.
      */
-    public static function revoke_released(): void {
+    public static function revoke_released(): int {
         global $DB;
+        $wait = 0;
         $spaces = [];
         foreach ($DB->get_records_select(self::TABLE, 'timereleased > 0', null, 'id') as $row) {
             $spaces[$row->siteid . '|' . $row->spacekey][] = $row;
@@ -204,9 +205,10 @@ class grant_store {
                 ]);
                 logger::log('revoke', logger::DRYRUN, $message, null, (int) $site->id);
             } else if ($site->enabled) {
-                self::revoke_in_space($site, (string) $rows[0]->spacekey, $rows);
+                $wait = max($wait, self::revoke_in_space($site, (string) $rows[0]->spacekey, $rows));
             }
         }
+        return $wait;
     }
 
     /**
@@ -215,9 +217,9 @@ class grant_store {
      * @param \stdClass $site Site row.
      * @param string $spacekey Space key.
      * @param \stdClass[] $rows Released rows of this space.
-     * @return void
+     * @return int Seconds to wait before the rest, or 0.
      */
-    private static function revoke_in_space(\stdClass $site, string $spacekey, array $rows): void {
+    private static function revoke_in_space(\stdClass $site, string $spacekey, array $rows): int {
         global $DB;
         $actual = [];
         try {
@@ -236,10 +238,10 @@ class grant_store {
                 $message .= ' ' . get_string('sync_revokegiveup', 'local_confluencebridge');
             }
             logger::log('revoke', logger::WARNING, $message, null, (int) $site->id);
-            return;
+            return $e instanceof api_exception && $e->status === 429 ? $e->wait() : 0;
         }
-        $removed = $failed = 0;
-        foreach ($rows as $row) {
+        $removed = $failed = $wait = 0;
+        foreach ($rows as $done => $row) {
             $permission = (array) $row;
             $key = permission_planner::key($permission);
             $select = 'siteid = :siteid AND spacekey = :spacekey AND timereleased = 0';
@@ -250,6 +252,11 @@ class grant_store {
                     unset($actual[$key]);
                     $removed++;
                 } catch (api_exception $e) {
+                    if ($e->concerns_all()) {
+                        $failed += count($rows) - $done;
+                        $wait = $e->status === 429 ? $e->wait() : 0;
+                        break;
+                    }
                     $failed++;
                     continue;
                 }
@@ -261,6 +268,7 @@ class grant_store {
             $message .= ' ' . get_string('sync_revokefailed', 'local_confluencebridge', $failed);
         }
         logger::log('revoke', $failed ? logger::WARNING : logger::OK, $message, null, (int) $site->id);
+        return $wait;
     }
 
     /**

@@ -27,6 +27,37 @@ use local_confluencebridge\api\api_exception;
  */
 class page_linker {
     /**
+     * Key of the space that holds a page.
+     *
+     * @param \stdClass $site Site row.
+     * @param string $pageid Page id.
+     * @return string
+     * @throws \moodle_exception
+     */
+    private static function space_of_page(\stdClass $site, string $pageid): string {
+        $client = site_repository::client_for($site);
+        try {
+            $spaceid = (string) ($client->get_page($pageid)['spaceId'] ?? '');
+            return (string) ($client->get_space($spaceid)['key'] ?? '');
+        } catch (api_exception $e) {
+            throw new \moodle_exception('error_pagenotreadable', 'local_confluencebridge', '', $e->getMessage());
+        }
+    }
+
+    /**
+     * The connection a course uses now. A course has one for each site it was connected to; the last one synchronised counts.
+     *
+     * @param int $courseid Course id.
+     * @return \stdClass|null
+     */
+    public static function current_link(int $courseid): ?\stdClass {
+        global $DB;
+        $newest = 'timemodified DESC, id DESC';
+        $links = $DB->get_records('local_confluencebridge_link', ['courseid' => $courseid], $newest, '*', 0, 1);
+        return reset($links) ?: null;
+    }
+
+    /**
      * Link a page.
      *
      * @param int $courseid Course id.
@@ -41,7 +72,7 @@ class page_linker {
         if (!$parsed || empty($parsed['pageid'])) {
             throw new \moodle_exception('error_badurl', 'local_confluencebridge');
         }
-        $link = $DB->get_record('local_confluencebridge_link', ['courseid' => $courseid]);
+        $link = self::current_link($courseid);
         if (!$link) {
             throw new \moodle_exception('error_nolink', 'local_confluencebridge');
         }
@@ -49,6 +80,10 @@ class page_linker {
         $sitehost = strtolower((string) parse_url($site->siteurl, PHP_URL_HOST));
         if ($parsed['host'] !== $sitehost) {
             throw new \moodle_exception('error_otherhost', 'local_confluencebridge', '', $sitehost);
+        }
+        if (empty($parsed['spacekey'])) {
+            // The address with only the number of the page.
+            $parsed['spacekey'] = self::space_of_page($site, (string) $parsed['pageid']);
         }
         $rule = $DB->get_record('local_confluencebridge_rule', ['id' => $link->ruleid]);
         $allowed = $rule ? array_filter(array_map('trim', explode(',', (string) $rule->allowedspaces))) : [];

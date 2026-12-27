@@ -77,4 +77,18 @@ final class key_generator_test extends \basic_testcase {
         $this->assertSame('123', substr($a, -3));
         $this->assertNotEquals($a, $b);
     }
+
+    /**
+     * Long names of courses are shortened, the rest of the template stays.
+     */
+    public function test_long_names(): void {
+        $vars = ['fullname' => str_repeat('Größe ', 60), 'shortname' => 'MATH1'];
+        $title = key_generator::render_name('{fullname} ({shortname})', $vars, key_generator::MAX_TITLE);
+        $this->assertGreaterThan(245, mb_strlen($title));
+        $this->assertTrue(mb_strlen($title) <= 255);
+        $this->assertStringContainsString('... (MATH1)', $title);
+        $short = ['fullname' => 'Short'] + $vars;
+        $this->assertSame('Short (MATH1)', key_generator::render_name('{fullname} ({shortname})', $short, 255));
+        $this->assertSame(200, mb_strlen(key_generator::render_name(str_repeat('x', 300), $vars, key_generator::MAX_NAME)));
+    }
 }

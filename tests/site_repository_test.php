@@ -92,8 +92,15 @@ final class site_repository_test extends \advanced_testcase {
                 'linkid' => 1, 'courseid' => 1, 'siteid' => $siteid, 'spacekey' => 'M1', 'subjecttype' => 'user',
                 'identifier' => 'acc-1', 'operation' => 'read', 'target' => 'space', 'timecreated' => 1]);
         }
+        $links = [];
+        foreach ([$keep, $delete] as $siteid) {
+            $links[$siteid] = $DB->insert_record('local_confluencebridge_link', (object) ['courseid' => 1, 'siteid' => $siteid]);
+            $DB->insert_record('local_confluencebridge_page', (object) [
+                'linkid' => $links[$siteid], 'pageid' => '5', 'title' => 'x', 'addedby' => 2]);
+        }
         site_repository::delete($delete);
-        foreach (['local_confluencebridge_account', 'local_confluencebridge_grant'] as $table) {
+        $this->assertEquals([$links[$keep]], $DB->get_fieldset_select('local_confluencebridge_page', 'linkid', '1 = 1'));
+        foreach (['local_confluencebridge_account', 'local_confluencebridge_grant', 'local_confluencebridge_link'] as $table) {
             $this->assertFalse($DB->record_exists($table, ['siteid' => $delete]));
             $this->assertTrue($DB->record_exists($table, ['siteid' => $keep]));
         }

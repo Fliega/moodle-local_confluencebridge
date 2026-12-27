@@ -44,6 +44,12 @@ class sync_manager {
     private array $messages = [];
     /** @var string Worst status seen so far. */
     private string $status = logger::OK;
+    /** @var int Accounts of people up to this id were looked up in an earlier run. */
+    private int $lookupafter = 0;
+    /** @var int People whose account is looked up in the next run. */
+    private int $waiting = 0;
+    /** @var int[]|null When the rest has to follow in another run: "delay" in seconds, and "after" for the lookups. */
+    private ?array $again = null;
 
     /**
      * Constructor.
@@ -67,9 +73,10 @@ class sync_manager {
      *
      * @param int $courseid Course id.
      * @param int|null $userid User who asked for it, for the log.
-     * @return array With status and messages.
+     * @param int $lookupafter Look up accounts only of people after this user id, the others were tried before.
+     * @return array With status and messages, and "again" with "delay" and "after" when another run has to follow.
      */
-    public static function run(int $courseid, ?int $userid = null): array {
+    public static function run(int $courseid, ?int $userid = null, int $lookupafter = 0): array {
         global $DB;
         $course = $DB->get_record('course', ['id' => $courseid]);
         if (!$course) {
@@ -97,12 +104,14 @@ class sync_manager {
                 $course,
                 (bool) get_config('local_confluencebridge', 'dryrun')
             );
+            $manager->lookupafter = $lookupafter;
             return $manager->execute($userid);
         } catch (\Throwable $e) {
             $message = $e instanceof api_exception ? $e->getMessage() . ' ' . ($e->debuginfo ?? '') : $e->getMessage();
             logger::log('sync', logger::ERROR, trim($message), (int) $course->id, (int) $site->id, $userid);
             self::remember_status((int) $course->id, (int) $site->id, 'error', trim($message));
-            return ['status' => logger::ERROR, 'messages' => [trim($message)]];
+            $again = $e instanceof api_exception && $e->status === 429 ? ['delay' => $e->wait(), 'after' => $lookupafter] : null;
+            return ['status' => logger::ERROR, 'messages' => [trim($message)], 'again' => $again];
         }
     }
 
@@ -213,7 +222,7 @@ class sync_manager {
     private function finish(?int $userid): array {
         $status = $this->dryrun && $this->status === logger::OK ? logger::DRYRUN : $this->status;
         logger::log('sync', $status, implode(' | ', $this->messages), (int) $this->course->id, (int) $this->site->id, $userid);
-        return ['status' => $status, 'messages' => $this->messages];
+        return ['status' => $status, 'messages' => $this->messages, 'again' => $this->again];
     }
 
     /**
@@ -257,7 +266,7 @@ class sync_manager {
         if ($this->client->get_space_by_key($key)) {
             throw new api_exception(get_string('sync_spaceexists', 'local_confluencebridge', $key));
         }
-        $name = key_generator::render($this->rule['spacenametemplate'] ?: '{fullname}', $vars);
+        $name = key_generator::render_name($this->rule['spacenametemplate'] ?: '{fullname}', $vars, key_generator::MAX_NAME);
         if ($this->dryrun) {
             $message = get_string('sync_createspacedry', 'local_confluencebridge', ['key' => $key, 'name' => $name]);
             $this->note($message, logger::DRYRUN);
@@ -321,6 +330,24 @@ class sync_manager {
     }
 
     /**
+     * The page that was written before, unless somebody deleted it in Confluence.
+     *
+     * @param string $pageid Page id.
+     * @return array|null
+     */
+    private function written_page(string $pageid): ?array {
+        try {
+            $page = $this->client->get_page($pageid);
+        } catch (api_exception $e) {
+            if ($e->status === 404) {
+                return null;
+            }
+            throw $e;
+        }
+        return ($page['status'] ?? 'current') === 'current' ? $page : null;
+    }
+
+    /**
      * Create or update the course page.
      *
      * @param \stdClass $link Link row.
@@ -338,10 +365,16 @@ class sync_manager {
             $this->note(get_string('sync_hiddenpage', 'local_confluencebridge'));
             return;
         }
-        $title = key_generator::render($this->rule['pagetitletemplate'] ?: '{fullname} ({shortname})', $vars);
+        $template = $this->rule['pagetitletemplate'] ?: '{fullname} ({shortname})';
+        $title = key_generator::render_name($template, $vars, key_generator::MAX_TITLE);
         $body = content_builder::course_page(course_data::collect($this->course, $options), $options);
         $hash = content_builder::hash($title . "\n" . $body);
-        if (!empty($link->rootpageid) && $link->contenthash === $hash) {
+        $page = empty($link->rootpageid) ? null : $this->written_page((string) $link->rootpageid);
+        if (!$page && !empty($link->rootpageid)) {
+            $this->note(get_string('sync_pagegone', 'local_confluencebridge'));
+            $link->rootpageid = null;
+        }
+        if ($page && $link->contenthash === $hash) {
             $this->note(get_string('sync_pagesame', 'local_confluencebridge'));
             return;
         }
@@ -357,8 +390,7 @@ class sync_manager {
             return;
         }
         $spaceid = (string) $space['id'];
-        if (!empty($link->rootpageid)) {
-            $page = $this->client->get_page((string) $link->rootpageid);
+        if ($page) {
             $version = (int) ($page['version']['number'] ?? 1);
             $this->client->update_page((string) $link->rootpageid, $title, $body, $version, 'Updated by Moodle');
             $pageid = (string) $link->rootpageid;
@@ -409,7 +441,7 @@ class sync_manager {
         $link = $DB->get_record('local_confluencebridge_link', ['courseid' => $courseid, 'siteid' => $siteid]);
         if ($link) {
             $DB->update_record('local_confluencebridge_link', (object) [
-                'id' => $link->id, 'laststatus' => $status, 'lasterror' => substr($error, 0, 2000),
+                'id' => $link->id, 'laststatus' => $status, 'lasterror' => \core_text::substr(fix_utf8($error), 0, 2000),
                 'timemodified' => time(),
             ]);
         }
@@ -453,6 +485,7 @@ class sync_manager {
         }
 
         $added = $removed = $failed = 0;
+        $stopped = null;
         foreach ($plan['add'] as $row) {
             if ($this->dryrun) {
                 $added++;
@@ -475,9 +508,13 @@ class sync_manager {
                     'subject' => $row['subjecttype'] . ' ' . $row['identifier'],
                     'problem' => $e->getMessage(),
                 ]), logger::WARNING);
+                if ($e->concerns_all()) {
+                    $stopped = $e;
+                    break;
+                }
             }
         }
-        foreach ($plan['remove'] as $row) {
+        foreach ($stopped ? [] : $plan['remove'] as $row) {
             if ($this->dryrun) {
                 $removed++;
                 continue;
@@ -488,6 +525,17 @@ class sync_manager {
             } catch (api_exception $e) {
                 $failed++;
                 $this->note(get_string('sync_removefailed', 'local_confluencebridge', $e->getMessage()), logger::WARNING);
+                if ($e->concerns_all()) {
+                    $stopped = $e;
+                    break;
+                }
+            }
+        }
+        if ($stopped) {
+            $left = count($plan['add']) + count($plan['remove']) - $added - $removed;
+            $this->note(get_string('sync_stopped', 'local_confluencebridge', $left), logger::WARNING);
+            if ($stopped->status === 429) {
+                $this->again = ['delay' => $stopped->wait(), 'after' => $this->again['after'] ?? $this->lookupafter];
             }
         }
         $message = get_string($this->dryrun ? 'sync_permissionsdry' : 'sync_permissions', 'local_confluencebridge', [
@@ -603,6 +651,10 @@ class sync_manager {
                 $rows[] = $row + ['userid' => $userid];
             }
         }
+        if ($this->waiting) {
+            $this->note(get_string('sync_lookuplater', 'local_confluencebridge', $this->waiting), logger::WARNING);
+            $unmatched -= $this->waiting;
+        }
         if ($unmatched) {
             $this->note(get_string('sync_unmatched', 'local_confluencebridge', $unmatched), logger::WARNING);
         }
@@ -648,10 +700,11 @@ class sync_manager {
             $DB->delete_records_list('local_confluencebridge_account', 'id', array_values($stale));
         }
 
-        $lookups = 0;
+        $lookups = $last = 0;
         $lookupsallowed = $mode === identity::MODE_ACCOUNTID || get_config('local_confluencebridge', 'resolveemail') !== '0';
         $namefields = implode(',', \core_user\fields::get_name_fields());
         $missing = array_diff($userids, array_keys($known));
+        sort($missing);
         $users = $missing ? $DB->get_records_list('user', 'id', $missing, '', 'id, ' . $namefields) : [];
         foreach ($missing as $userid) {
             $value = identity::normalise($values[$userid] ?? '', $mode);
@@ -660,12 +713,21 @@ class sync_manager {
             }
             $accountid = $value;
             if ($mode === identity::MODE_EMAIL) {
-                if ($lookups++ >= self::MAX_LOOKUPS) {
+                if ($userid <= $this->lookupafter) {
                     continue;
                 }
+                if ($lookups++ >= self::MAX_LOOKUPS) {
+                    $this->waiting++;
+                    continue;
+                }
+                $last = $userid;
                 try {
                     $accountid = $this->client->find_account_id_by_email($value, fullname($users[$userid]));
                 } catch (api_exception $e) {
+                    if ($e->concerns_all()) {
+                        // Nobody loses access because Confluence cannot be asked at the moment.
+                        throw $e;
+                    }
                     continue;
                 }
                 if (!$accountid) {
@@ -677,6 +739,9 @@ class sync_manager {
                 'userid' => $userid, 'siteid' => $this->site->id, 'accountid' => $accountid,
                 'source' => $mode === identity::MODE_EMAIL ? 'email' : 'field',
                 'sourcehash' => identity::fingerprint($field, $mode, $value), 'timecreated' => time()]);
+        }
+        if ($this->waiting) {
+            $this->again = ['delay' => MINSECS, 'after' => $last];
         }
         return $known;
     }

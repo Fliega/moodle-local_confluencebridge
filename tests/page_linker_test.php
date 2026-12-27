@@ -209,4 +209,43 @@ final class page_linker_test extends \advanced_testcase {
         $DB->set_field('local_confluencebridge_rule', 'allowedspaces', '');
         $this->assertSame('error_pageoutofscope', $this->try_read('888'));
     }
+
+    /**
+     * The address with only the number of a page works as well, inside the allowed spaces.
+     */
+    public function test_address_with_page_number(): void {
+        $this->fake
+            ->json('GET /wiki/api/v2/pages/777', ['id' => '777', 'title' => 'Exam rules', 'spaceId' => '10'])
+            ->json('GET /wiki/api/v2/pages/999', ['id' => '999', 'title' => 'Salaries', 'spaceId' => '77'])
+            ->json('GET /wiki/api/v2/spaces/10', ['id' => '10', 'key' => 'OWN'])
+            ->json('GET /wiki/api/v2/spaces/77', ['id' => '77', 'key' => 'HR']);
+        $this->assertSame('', $this->try_link('https://acme.atlassian.net/wiki/pages/viewpage.action?pageId=777'));
+        $this->assertSame('error_outofscope', $this->try_link('https://acme.atlassian.net/wiki/pages/viewpage.action?pageId=999'));
+    }
+
+    /**
+     * Links inside Confluence lead to Confluence, everything else stays.
+     */
+    public function test_links_in_a_page(): void {
+        $html = '<a class="x" href="/wiki/spaces/OWN/pages/1">a</a><a href="#top">b</a><a href="//cdn.test/">c</a>'
+            . '<a href="https://moodle.org/">d</a><img src="/wiki/x.png">';
+        $this->fake->json('GET /wiki/api/v2/pages/777', ['id' => '777', 'title' => 'T', 'spaceId' => '10',
+            'body' => ['view' => ['value' => $html]]]);
+        $page = page_reader::read(page_linker::current_link((int) $this->course->id), '777');
+        $this->assertSame(str_replace('href="/wiki/', 'href="https://acme.atlassian.net/wiki/', $html), $page['html']);
+    }
+
+    /**
+     * A course that was moved to another site uses the newer connection.
+     */
+    public function test_current_link(): void {
+        global $DB;
+        $old = page_linker::current_link((int) $this->course->id);
+        $new = $DB->insert_record('local_confluencebridge_link', (object) ['courseid' => $this->course->id,
+            'siteid' => $old->siteid + 1, 'timemodified' => $old->timemodified + 1]);
+        $this->assertEquals($new, page_linker::current_link((int) $this->course->id)->id);
+        $DB->set_field('local_confluencebridge_link', 'timemodified', $old->timemodified + 2, ['id' => $old->id]);
+        $this->assertEquals($old->id, page_linker::current_link((int) $this->course->id)->id);
+        $this->assertNull(page_linker::current_link(0));
+    }
 }

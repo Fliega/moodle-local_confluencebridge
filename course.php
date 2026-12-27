@@ -64,7 +64,7 @@ if ($canlink) {
     }
 }
 
-$link = $DB->get_record('local_confluencebridge_link', ['courseid' => $courseid]);
+$link = page_linker::current_link($courseid);
 $pageurl = function ($pageid) use ($courseid): string {
     return (new moodle_url('/local/confluencebridge/page.php', ['id' => $courseid, 'pageid' => $pageid]))->out(false);
 };

@@ -95,4 +95,11 @@ final class content_builder_test extends \basic_testcase {
         $this->assertSame(content_builder::hash('a'), content_builder::hash('a'));
         $this->assertNotEquals(content_builder::hash('a'), content_builder::hash('b'));
     }
+
+    /**
+     * Control characters from a word processor would make Confluence refuse the page.
+     */
+    public function test_control_characters(): void {
+        $this->assertSame("one two\nthree ü 𝑥", content_builder::esc("one\x0b two\nth\x02ree ü 𝑥"));
+    }
 }

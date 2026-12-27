@@ -115,6 +115,9 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
 - [ ] TP-42 Suspend an enrolment, let one end, delete a person, delete the course. The access is gone after the next cron run each time.
 - [ ] TP-43 First sync of the course with 300 learners: the log names the number of people for the next run, and this run follows within minutes.
   Afterwards only `cbreal296` to `cbreal300` are unmatched. Auto: `test_lookups_go_on`
+- [ ] TP-48 Two courses in groups mode with the same group. Create two new groups in Confluence, enter them in the rule of the second course besides
+  the old one, and let both courses synchronise in one cron run. All three groups have access to the second space.
+  Auto: `test_new_groups_after_a_shared_list`
 - [ ] TP-44 Groups mode with `student:view:moodle-group-4990`: the group is found. With a group that does not exist, the log names it.
   Auto: `test_many_groups`
 - [ ] TP-45 Delete the data of a person with *Data requests*. The account is gone, and the permission in Confluence is taken back.
@@ -157,6 +160,13 @@ matching requests go wrong.
   whose new address belongs to nobody in Confluence lose it. Auto: `test_waiting_people_keep_access`
 - [ ] TP-73 Start two cron processes while a course with 300 learners is synchronised for the first time, and enrol somebody meanwhile. One sync
   runs at a time, and the new person has access after the next cron run. Auto: `test_one_sync_per_course`
+- [ ] TP-75 Delete a course while its first sync gives access to 100 learners. After the nightly task and cron, its space in `data.json` has no
+  permission of these learners. A request whose answer got lost is looked at again for an hour, so repeat this after an hour if one is
+  left. Auto: `test_course_deleted_during_its_sync`, `test_late_permission_of_a_deleted_course`
+- [ ] TP-76 Set `attemptsavailable` of a waiting `sync_course` task to 0 in the table `task_adhoc` and press *Sync now*. The sync runs. Auto:
+  `test_failed_task_does_not_block`
+- [ ] TP-77 403 for every request to `search/user` in a course with 300 new learners: each is asked for once, in two runs. Auto:
+  `test_refused_searches_are_not_repeated`
 - [ ] TP-74 Every second to fifth request fails at random, over many runs in which people come and leave: nobody who belongs to the course loses
   access, and afterwards, without failures, the permissions are exactly right. Auto: `random_failures_test`; for a long trial, set the variable
   `CONFLUENCEBRIDGE_ROUNDS` to 1000 or more.
@@ -189,7 +199,7 @@ Course with 300 learners, 5,000 groups in Confluence, stand-in on the same machi
 | 306 permissions with a limit of 150 requests each run | complete after 5 runs without help | complete |
 | 111 learners leave | 111 permissions removed, no other | exact |
 | 128 courses in one cron run | 22.5 s, 2,442 permissions, 52 MB | below 5 min, 128 MB |
-| Random failures (TP-74): 132 runs, 925 people joined, 1,017 left | nobody who stayed lost access; after one run without failures no permission missing, none too many | exact |
+| Random failures (TP-74, TP-75): 72 runs with 120 learners, 505 joined, 520 left, 12 courses deleted during their sync | nobody who stayed lost access; after one run without failures no permission missing, none too many, none left of the deleted courses | exact |
 | Page of 2.8 MB | 0.6 s | below 3 s |
 | Second tab while Confluence hangs for 20 s | 0.2 s | below 1 s |
 | Update with 100,000 connections | 0.4 s | below 1 min |

@@ -1244,4 +1244,85 @@ final class sync_manager_test extends \advanced_testcase {
         sync_manager::run($course->id);
         $this->assertSame(['acc-ada'], $this->people());
     }
+
+    /**
+     * A sync that failed for good stays in the table of tasks for weeks. It does not keep the next one from running.
+     */
+    public function test_failed_task_does_not_block(): void {
+        global $DB;
+        $course = $this->getDataGenerator()->create_course();
+        $DB->delete_records('task_adhoc');
+        foreach ([[null, 1], [3, 1], [0, 2]] as [$attempts, $expected]) {
+            $DB->delete_records('task_adhoc');
+            sync_course::queue((int) $course->id);
+            $DB->set_field('task_adhoc', 'attemptsavailable', $attempts);
+            sync_course::queue((int) $course->id);
+            $this->assertSame($expected, $DB->count_records('task_adhoc'), "attempts '$attempts'");
+        }
+    }
+
+    /**
+     * People whose search Confluence refuses are not asked for again and again.
+     */
+    public function test_refused_searches_are_not_repeated(): void {
+        global $DB;
+        $this->make_users_rule();
+        [$course] = $this->course_with([]);
+        $enrol = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'student']);
+        for ($i = 0; $i < 230; $i++) {
+            $user = $this->getDataGenerator()->create_user(['firstname' => "r$i", 'email' => "r$i@acme.test"]);
+            enrol_get_plugin('manual')->enrol_user($enrol, $user->id, $roleid);
+        }
+        $this->next['SEARCH'] = array_fill(0, 1000, new response(403, '{}'));
+        $first = sync_manager::run($course->id);
+        $this->assertCount(200, $this->fake->sent('GET', '/search/user'));
+        $second = sync_manager::run($course->id, null, $first['again']['after']);
+        $this->assertCount(230, $this->fake->sent('GET', '/search/user'));
+        $this->assertNull($second['again'] ?? null);
+    }
+
+    /**
+     * A course is deleted while its sync gives access. The nightly task finds what was recorded afterwards.
+     */
+    public function test_course_deleted_during_its_sync(): void {
+        global $DB;
+        $this->make_users_rule();
+        [$course] = $this->course_with(['ada', 'bob', 'cem']);
+        $this->fake->before = function (array $r) use ($course): void {
+            if ($r['method'] === 'POST' && str_contains($r['url'], '/permission')) {
+                $this->fake->before = null;
+                delete_course($course, false);
+            }
+        };
+        sync_manager::run($course->id);
+        $this->assertSame(['acc-ada', 'acc-bob', 'acc-cem'], $this->people());
+        (new revoke_access())->execute();
+        $this->expectOutputRegex('/queued/');
+        $DB->set_field('local_confluencebridge_grant', 'timecreated', time() - DAYSECS);
+        (new sync_all())->execute();
+        (new revoke_access())->execute();
+        $this->assertSame([], $this->people());
+        $this->assertSame(0, $DB->count_records('local_confluencebridge_grant'));
+    }
+
+    /**
+     * A request that Confluence carries out late leaves a permission. Its record waits an hour, also after the course is gone.
+     */
+    public function test_late_permission_of_a_deleted_course(): void {
+        global $DB;
+        $this->make_users_rule();
+        [$course] = $this->course_with(['ada']);
+        $this->next['POST'] = [new response(408, '')];
+        sync_manager::run($course->id);
+        $this->assertSame([], $this->people());
+        delete_course($course, false);
+        (new revoke_access())->execute();
+        $this->assertSame(1, $DB->count_records('local_confluencebridge_grant'));
+        $this->permissions[] = ['id' => '901', 'subject' => ['type' => 'user', 'identifier' => 'acc-ada'],
+            'operation' => ['key' => 'read', 'target' => 'space']];
+        (new revoke_access())->execute();
+        $this->assertSame([], $this->people());
+        $this->assertSame(0, $DB->count_records('local_confluencebridge_grant'));
+    }
 }

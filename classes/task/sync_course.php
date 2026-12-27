@@ -50,7 +50,7 @@ class sync_course extends \core\task\adhoc_task {
     }
 
     /**
-     * Whether a task is waiting that has not started yet.
+     * Whether a task is waiting that has not started yet. One that failed for good stays in the table and does not count.
      *
      * @param string $data Beginning of its data.
      * @param int|null $userid Only of this user.
@@ -58,7 +58,8 @@ class sync_course extends \core\task\adhoc_task {
      */
     private static function is_waiting(string $data, ?int $userid = null): bool {
         global $DB;
-        $select = 'classname = :classname AND timestarted IS NULL AND ' . $DB->sql_like('customdata', ':data');
+        $select = 'classname = :classname AND timestarted IS NULL AND (attemptsavailable > 0 OR attemptsavailable IS NULL) AND '
+            . $DB->sql_like('customdata', ':data');
         $params = ['classname' => '\\' . self::class, 'data' => $DB->sql_like_escape($data) . '%'];
         if ($userid) {
             $select .= ' AND userid = :userid';

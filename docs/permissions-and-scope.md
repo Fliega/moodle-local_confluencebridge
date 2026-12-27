@@ -81,6 +81,10 @@ Two things stop this. While a site is switched off, or dry run is on, nothing is
 Moodle, its record is lost as well. Moodle therefore asks for confirmation and shows how many permissions are still
 recorded.
 
+Uninstalling the plugin leaves all permissions in Confluence and deletes the record of them. To take them back first, set
+*Space permissions* of every rule to *Off*, and let the nightly sync and cron run until the activity log shows no more
+removals.
+
 ## A course never takes over a space
 
 With *Own space per course*, Moodle creates the space. If a space with that key already exists, the sync stops with an

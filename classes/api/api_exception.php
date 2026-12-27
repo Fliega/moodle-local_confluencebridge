@@ -68,6 +68,6 @@ class api_exception extends \moodle_exception {
      * @return bool
      */
     public function is_outage(): bool {
-        return in_array($this->status, [0, 200], true) || $this->status >= 500;
+        return in_array($this->status, [0, 408], true) || $this->status >= 200 && $this->status < 300 || $this->status >= 500;
     }
 }

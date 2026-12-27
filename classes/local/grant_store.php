@@ -37,6 +37,9 @@ class grant_store {
     /** @var int Seconds after which a space that cannot be found is taken as deleted. */
     private const GIVE_UP = 30 * DAYSECS;
 
+    /** @var int Seconds in which Confluence may still carry out a request whose answer got lost. */
+    public const LATE = HOURSECS;
+
     /**
      * Condition for the permissions of a course that are in use, except those in the space to keep.
      *
@@ -91,6 +94,21 @@ class grant_store {
             revoke_access::queue();
         }
         return $count;
+    }
+
+    /**
+     * Give up the permissions of courses that no longer exist. A sync that was running when its course was deleted records
+     * more of them afterwards.
+     *
+     * @return void
+     */
+    public static function release_deleted_courses(): void {
+        global $DB;
+        $select = 'timereleased = 0 AND NOT EXISTS (SELECT 1 FROM {course} c WHERE c.id = {' . self::TABLE . '}.courseid)';
+        $courseids = $DB->get_fieldset_select(self::TABLE, 'DISTINCT courseid', $select);
+        foreach ($courseids as $courseid) {
+            self::release((int) $courseid);
+        }
     }
 
     /**
@@ -273,17 +291,23 @@ class grant_store {
         }
         $removed = $failed = 0;
         $problem = null;
+        $gone = [];
         shuffle($rows);
         foreach ($rows as $done => $row) {
             $permission = (array) $row;
             $key = permission_planner::key($permission);
             $select = 'siteid = :siteid AND spacekey = :spacekey AND timereleased = 0';
             $wanted = self::in_use($select, ['siteid' => $site->id, 'spacekey' => $spacekey], $permission);
+            if (!isset($actual[$key]) && !isset($gone[$key]) && !$wanted && $row->timecreated >= time() - self::LATE) {
+                // Its request may still be carried out. The nightly task looks again.
+                continue;
+            }
             if (isset($actual[$key]) && !$wanted) {
                 try {
                     self::remove_from_space($client, $spacekey, $actual[$key]);
                     $guard->answered();
                     unset($actual[$key]);
+                    $gone[$key] = true;
                     $removed++;
                 } catch (api_exception $e) {
                     if ($guard->stops($e)) {

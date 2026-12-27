@@ -522,11 +522,11 @@ class sync_manager {
                 }
             }
             // Records without a permission: its request got lost, or somebody removed it in Confluence. If it is given by hand
-            // later, it is not ours. An hour is left for requests that Confluence carries out late.
+            // later, it is not ours. Requests that Confluence carries out late get their time.
             $wanted = array_flip(array_map([permission_planner::class, 'key'], $desired));
             foreach ($managed as $row) {
                 $key = permission_planner::key($row);
-                if (!isset($there[$key]) && !isset($wanted[$key]) && $row['timecreated'] < time() - HOURSECS) {
+                if (!isset($there[$key]) && !isset($wanted[$key]) && $row['timecreated'] < time() - grant_store::LATE) {
                     grant_store::forget($link, $row);
                 }
             }
@@ -863,8 +863,9 @@ class sync_manager {
                 } catch (api_exception $e) {
                     $problem = $e;
                     $stopped = $guard->stops($e);
-                    // After an outage the next run begins behind those who failed. One of them may fail every time.
-                    $last = $e->is_outage() ? $userid : $last;
+                    // The next run begins behind those who failed, because one of them may fail every time. Wrong credentials
+                    // and a request limit say nothing about the person.
+                    $last = in_array($e->status, [401, 429], true) ? $last : $userid;
                     continue;
                 }
                 $last = $userid;

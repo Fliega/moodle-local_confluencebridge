@@ -37,7 +37,7 @@ class client {
     private const GROUPS_LIFETIME = 10 * MINSECS;
     /** @var array Groups read so far by site address, with "ids" by name in lower case, "page", "complete" and "time". */
     private static array $groups = [];
-    /** @var bool Whether this client itself has begun to read the groups. */
+    /** @var bool Whether this client itself began the list of groups. Only such a list tells that a group does not exist. */
     private bool $groupsread = false;
 
     /** @var connection The site we talk to. */
@@ -348,18 +348,18 @@ class client {
         $name = \core_text::strtolower($name);
         $site = $this->connection->base_url();
         $time = self::$groups[$site]['time'] ?? 0;
-        $borrowed = !$this->groupsread && $time > time() - self::GROUPS_LIFETIME;
-        if (!$this->groupsread && !$borrowed) {
-            unset(self::$groups[$site]);
-        }
-        $id = $this->read_groups($site, $name);
-        if ($id === null && $borrowed) {
-            // It may be new since another course read the groups.
-            unset(self::$groups[$site]);
+        if (!$this->groupsread && $time > time() - self::GROUPS_LIFETIME) {
             $id = $this->read_groups($site, $name);
+            if ($id !== null) {
+                return $id;
+            }
+            // Another course began this list. The group may be new since then, or have moved to a page that was read before.
         }
-        $this->groupsread = true;
-        return $id;
+        if (!$this->groupsread) {
+            unset(self::$groups[$site]);
+            $this->groupsread = true;
+        }
+        return $this->read_groups($site, $name);
     }
 
     /**

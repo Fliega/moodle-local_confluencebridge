@@ -304,6 +304,43 @@ final class client_test extends \basic_testcase {
     }
 
     /**
+     * Another course has read the groups before two new ones came. Both are found, whether or not an older one is needed first.
+     */
+    public function test_new_groups_after_a_shared_list(): void {
+        $names = array_map(static fn($i) => "Group $i", range(0, 299));
+        $fake = (new fake_transport())->on('GET /wiki/rest/api/group', function (array $request) use (&$names) {
+            parse_str(parse_url($request['url'], PHP_URL_QUERY), $query);
+            $page = array_slice($names, $query['start'], 200);
+            $results = array_map(static fn($name) => ['name' => $name, 'id' => "id-$name"], $page);
+            return new response(200, json_encode(['results' => $results]));
+        });
+        $this->assertNull($this->client($fake)->find_group_id('missing'));
+        // New ones are listed first and move all others.
+        $names = array_merge(['New 1', 'New 2'], $names);
+        $client = $this->client($fake);
+        $this->assertSame('id-Group 5', $client->find_group_id('Group 5'));
+        $this->assertSame('id-New 1', $client->find_group_id('New 1'));
+        $this->assertSame('id-New 2', $client->find_group_id('New 2'));
+        // What is not in its own list does not exist, and nothing is read again.
+        $this->assertNull($client->find_group_id('missing'));
+        $count = count($fake->sent('GET'));
+        $this->assertNull($client->find_group_id('also missing'));
+        $this->assertCount($count, $fake->sent('GET'));
+    }
+
+    /**
+     * After these answers, a permission may exist all the same.
+     */
+    public function test_outage(): void {
+        foreach ([0, 200, 201, 408, 500, 503] as $status) {
+            $this->assertTrue((new api_exception('x', $status))->is_outage(), (string) $status);
+        }
+        foreach ([400, 401, 403, 404, 429] as $status) {
+            $this->assertFalse((new api_exception('x', $status))->is_outage(), (string) $status);
+        }
+    }
+
+    /**
      * The page of a proxy is an error whatever was asked for. An empty answer is fine where nothing has to be returned.
      */
     public function test_unreadable_answers_to_changes(): void {

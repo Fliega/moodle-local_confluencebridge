@@ -176,6 +176,16 @@ final class client_test extends \basic_testcase {
     }
 
     /**
+     * Moodle 4.5 sets the separator of PHP to "&amp;". Confluence needs a plain "&".
+     */
+    public function test_query_separator(): void {
+        $this->iniSet('arg_separator.output', '&amp;');
+        $fake = (new fake_transport())->json('GET /wiki/api/v2/spaces', ['results' => []]);
+        $this->client($fake)->request('GET', '/wiki/api/v2/spaces', ['keys' => 'BIO', 'limit' => 5]);
+        $this->assertSame('https://acme.atlassian.net/wiki/api/v2/spaces?keys=BIO&limit=5', $fake->requests[0]['url']);
+    }
+
+    /**
      * Pagination follows the next link.
      */
     public function test_paginate(): void {

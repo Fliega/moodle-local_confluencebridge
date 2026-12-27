@@ -94,6 +94,8 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
 - [ ] TP-27 A second site, and the rule changed to it. After a sync, the panel shows the new site. Auto: `test_current_link`
 - [ ] TP-28 Activity log: filter by status. The page shows the newest 200 entries. Entries older than the setting go with the task
   *clean_log*.
+- [ ] TP-29 The short round on Moodle 4.5, which sets `arg_separator.output` of PHP to `&amp;`. In `requests.log`, the addresses with several values have
+  a plain `&` between them, and long lists are read to the end. Auto: `test_query_separator`
 
 ## The course page
 

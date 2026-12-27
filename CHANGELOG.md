@@ -19,6 +19,8 @@ Permissions and sync:
   them back now.
 - A task that failed for good no longer keeps later syncs of the same course from running for weeks, or, on Moodle 4.5, permissions from
   being taken back.
+- On Moodle 4.5, Confluence received only the first value of requests with several, such as the search for a space or the number of entries per
+  page. The others were joined with `&amp;` and were not recognised.
 - Two syncs of the same course no longer run at the same time, and a change during a running sync is no longer left to the nightly task.
 - A group behind the first 4,000 groups was reported as missing, and its access was removed. Groups are read up to the one that is needed now, and
   not again for every course.

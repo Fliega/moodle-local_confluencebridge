@@ -104,7 +104,7 @@ Version 0.1.5, 27 December 2026:
 
 | What | How much |
 | --- | --- |
-| Unit tests | 185 tests with 1,273 checks on Moodle 5.3 (PostgreSQL and MariaDB) and Moodle 4.5 (PostgreSQL) |
+| Unit tests | 186 tests with 1,274 checks on Moodle 5.3 (PostgreSQL and MariaDB) and Moodle 4.5 (PostgreSQL) |
 | Large course | 300 students with access for each person: 404 requests and 3 seconds for the first sync, 4 requests without changes |
 | Many courses | 128 courses connected in one cron run of 23 seconds, with 2,442 permissions |
 | Failures | Wrong token, no rights, request limit, outage, hanging server, cut and unreadable answers, redirects to other servers |

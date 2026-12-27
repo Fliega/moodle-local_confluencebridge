@@ -69,7 +69,7 @@ class client {
     public function request(string $method, string $path, array $query = [], ?array $json = null): array {
         $url = $this->connection->base_url() . $path;
         if ($query) {
-            $url .= (strpos($path, '?') === false ? '?' : '&') . http_build_query($query);
+            $url .= (strpos($path, '?') === false ? '?' : '&') . http_build_query($query, '', '&');
         }
         $headers = [
             'Authorization' => $this->connection->auth_header(),

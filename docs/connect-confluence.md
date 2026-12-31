@@ -115,9 +115,9 @@ Typical layout:
 ## Part E: groups for permissions
 
 If you use *Give Confluence groups access*, create the groups before the first sync. Suggested names:
-`moodle-{shortname}-teachers`, `moodle-{shortname}-students`. If your identity provider (Entra ID, Okta, Google)
-provisions groups into Atlassian through SCIM, have it create groups with the same pattern and populate them from Moodle
-cohorts or your student information system.
+`moodle-{shortname}-teachers`, `moodle-{shortname}-assistants`, `moodle-{shortname}-students`. If your identity
+provider (Entra ID, Okta, Google) provisions groups into Atlassian through SCIM, have it create groups with the same
+pattern and populate them from Moodle cohorts or your student information system.
 
 ## Checking the connection
 

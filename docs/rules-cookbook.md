@@ -18,7 +18,7 @@ Placeholders for keys, names and titles: `{shortname}`, `{fullname}`, `{idnumber
 
 ```
 editingteacher:edit:moodle-{shortname}-teachers
-teacher:comment:moodle-{shortname}-teachers
+teacher:comment:moodle-{shortname}-assistants
 student:view:moodle-{shortname}-students
 ```
 
@@ -77,7 +77,7 @@ student:comment
 
 ```
 editingteacher:edit:moodle-{shortname}-teachers
-teacher:comment:moodle-{shortname}-teachers
+teacher:comment:moodle-{shortname}-assistants
 student:view:moodle-{shortname}-students
 manager:admin:moodle-admins
 ```

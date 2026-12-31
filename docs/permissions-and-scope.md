@@ -18,9 +18,12 @@ is needed.
 
 ```
 editingteacher:edit:moodle-{shortname}-teachers
-teacher:comment:moodle-{shortname}-teachers
+teacher:comment:moodle-{shortname}-assistants
 student:view:moodle-{shortname}-students
 ```
+
+Use a separate group for each level. Everybody in a group gets the strongest level that any line gives it, so assistants in
+the teachers' group could edit as well.
 
 **Users.** Moodle looks at who is enrolled with which role, finds each person's Atlassian account
 ([how](identity-mapping.md)) and grants the level directly. People without a matched account get no access, and the log

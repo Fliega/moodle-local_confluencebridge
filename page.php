@@ -21,7 +21,7 @@
  * only people who can view the course, and only pages that are linked to the course.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 

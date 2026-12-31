@@ -28,7 +28,7 @@ require_once($CFG->libdir . '/formslib.php');
  * Form to add or edit a Confluence site.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class site_form extends \moodleform {

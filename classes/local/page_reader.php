@@ -22,7 +22,7 @@ namespace local_confluencebridge\local;
  * Administrators can shorten the list of spaces, and pages can move, so the space is checked again when a page is shown.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class page_reader {

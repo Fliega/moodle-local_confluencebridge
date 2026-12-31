@@ -23,7 +23,7 @@ use local_confluencebridge\local\waiting_tasks;
  * Ad hoc task: sync one course. Queued by events, the nightly task and the "Sync now" button.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class sync_course extends \core\task\adhoc_task {

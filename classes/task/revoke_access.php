@@ -23,7 +23,7 @@ use local_confluencebridge\local\waiting_tasks;
  * Ad hoc task: remove permissions from Confluence that belong to a deleted course, a former rule or a former space.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class revoke_access extends \core\task\adhoc_task {

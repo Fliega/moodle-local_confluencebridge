@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 (beta) - 2026-12-31
+
+- The activity log shows the names of the courses. It showed only their numbers.
+
 ## 0.2.0 (beta) - 2026-12-27
 
 - Teachers can take a linked page off the course again, with *Remove link* on the Confluence page of the course. The page in Confluence stays

@@ -26,7 +26,7 @@ use local_confluencebridge\http\response;
  *
  * @package    local_confluencebridge
  * @category   test
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_confluencebridge\api\client
  * @covers     \local_confluencebridge\api\connection

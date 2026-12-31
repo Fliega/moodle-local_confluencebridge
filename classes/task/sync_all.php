@@ -23,7 +23,7 @@ use local_confluencebridge\local\rule_repository;
  * Nightly task: queue a sync for every course that has a link or whose rule says "auto create".
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class sync_all extends \core\task\scheduled_task {

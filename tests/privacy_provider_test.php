@@ -25,7 +25,7 @@ use local_confluencebridge\privacy\provider;
  *
  * @package    local_confluencebridge
  * @category   test
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_confluencebridge\privacy\provider
  */

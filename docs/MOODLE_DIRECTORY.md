@@ -10,7 +10,7 @@ Confluence Cloud integration for Moodle 4.5 to 5.3: create a Confluence space or
 
 ## Description
 
-`Local plugin` `local/confluencebridge`
+`Local plugin [local/confluencebridge]`
 
 Moodle creates a Confluence space for each course and gives and takes back access as people join and leave. This is a beta version for Confluence Cloud, so start with a test course. It needs an account at Atlassian, but no other Moodle plugin.
 

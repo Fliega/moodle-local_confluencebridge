@@ -97,6 +97,7 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
   *clean_log*.
 - [ ] TP-29 The short round on Moodle 4.5, which sets `arg_separator.output` of PHP to `&amp;`. In `requests.log`, the addresses with several values have
   a plain `&` between them, and long lists are read to the end. Auto: `test_query_separator`
+- [ ] TP-80 Activity log with a course named "A & B" and a deleted course: the first shows its name with a link, the second its number.
 
 ## The course page
 

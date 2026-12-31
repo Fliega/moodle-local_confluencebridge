@@ -21,7 +21,7 @@
  * a real Moodle (advanced_testcase) are skipped. Real runs: use PHPUnit inside Moodle.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega {@link https://github.com/Fliega}
+ * @copyright  2026 Fliega {@link http://fliega.com}
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 

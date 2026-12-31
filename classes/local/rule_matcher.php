@@ -20,7 +20,7 @@ namespace local_confluencebridge\local;
  * Chooses which rule applies to a course. The most specific scope wins.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class rule_matcher {

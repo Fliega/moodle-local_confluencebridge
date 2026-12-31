@@ -23,7 +23,7 @@ namespace local_confluencebridge\local;
  * itself earlier. Anything a human set in Confluence is left alone.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class permission_planner {

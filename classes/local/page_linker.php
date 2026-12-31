@@ -22,7 +22,7 @@ use local_confluencebridge\api\api_exception;
  * Links an extra Confluence page to a course, after checking scope.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class page_linker {

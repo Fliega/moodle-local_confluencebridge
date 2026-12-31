@@ -25,7 +25,7 @@ use local_confluencebridge\http\transport;
  * Answers are matched by "METHOD path-prefix". The first match wins; unmatched requests get a 404.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class fake_transport implements transport {

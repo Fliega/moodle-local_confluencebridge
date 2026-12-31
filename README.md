@@ -80,15 +80,15 @@ More: [example rules](docs/rules-cookbook.md) | [permissions](docs/permissions-a
 
 <br>
 
-| What | How much (version 0.2.0; the rows marked * were measured with 0.1.5) |
+| What | How much (version 0.2.1; the rows marked * were measured with 0.1.5) |
 |---|---|
-| Unit tests | 189 tests with 1,298 checks, Moodle 5.3 (PostgreSQL and MariaDB) and 4.5 (PostgreSQL) |
-| Browser tests | 6 scenarios with 69 steps, Chrome and Firefox on Moodle 5.3, Chrome on 4.5 |
+| Unit tests | 189 tests with 1,298 checks, Moodle 5.3 (PostgreSQL, MariaDB) and 4.5 (PostgreSQL) |
+| Browser tests | 6 scenarios with 69 steps in Firefox on Moodle 5.3; in Chrome with version 0.2.0 |
 | Large course * | 300 students with access for each person: 404 requests and 3 seconds for the first sync, 4 requests without changes |
 | Many courses * | 128 courses connected in one cron run of 23 seconds, with 2,442 permissions |
 | Failures * | wrong token, no rights, request limit, outage, hanging server, unreadable answers, redirects to other servers |
 | Random failures * | 72 runs with 120 students, 1,025 times somebody joined or left, 12 courses deleted during their sync: one run without failures made all permissions right |
-| Security | pages with scripts, frames and event handlers; requests to internal addresses; token searched in all tables, pages and logs |
+| Security (0.2.0) | pages with scripts, frames and event handlers; requests to internal addresses; token searched in all tables, pages and logs |
 | Update * | 100,000 connections of 0.1.4 in less than a second |
 
 Not tested: a real Confluence site, and a site that uses OAuth 2.0 for the sync. Connecting one's own account was tried with a

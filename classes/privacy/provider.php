@@ -30,7 +30,7 @@ use local_confluencebridge\local\grant_store;
  * Personal data lives in four tables, all stored in the system context, and flows to Confluence.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class provider implements

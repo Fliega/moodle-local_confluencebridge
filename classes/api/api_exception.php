@@ -20,7 +20,7 @@ namespace local_confluencebridge\api;
  * Raised when Confluence answers with an error or cannot be reached.
  *
  * @package    local_confluencebridge
- * @copyright  2026 Fliega <https://github.com/Fliega>
+ * @copyright  2026 Fliega <http://fliega.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class api_exception extends \moodle_exception {

@@ -53,13 +53,21 @@ $PAGE->set_context($context);
 $PAGE->set_course($course);
 $PAGE->set_pagelayout('incourse');
 
+// The menus of the page keep things in the session, so they are built before it is closed.
+$PAGE->navigation->initialise();
+$PAGE->settingsnav->initialise();
 // Confluence can take long to answer: other pages of the same person must not wait for it.
 \core\session\manager::write_close();
 try {
     $page = page_reader::read($link, $pageid);
 } catch (moodle_exception $e) {
-    $message = $e instanceof api_exception
-        ? get_string('error_pagenotreadable', 'local_confluencebridge', $e->getMessage()) : $e->getMessage();
+    // Only people who link pages can do something about the reason. It can name servers and settings.
+    $message = match (true) {
+        !has_capability('local/confluencebridge:linkpages', $context)
+            => get_string('error_pageunavailable', 'local_confluencebridge'),
+        $e instanceof api_exception => get_string('error_pagenotreadable', 'local_confluencebridge', $e->getMessage()),
+        default => $e->getMessage(),
+    };
     $PAGE->set_title(get_string('coursenav', 'local_confluencebridge'));
     echo $OUTPUT->header();
     echo $OUTPUT->notification($message, \core\output\notification::NOTIFY_ERROR);

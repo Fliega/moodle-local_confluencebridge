@@ -78,6 +78,30 @@ class logger {
     }
 
     /**
+     * Take account ids out of the messages. Failures name the account a permission was meant for.
+     *
+     * @param string[] $accountids Account ids.
+     * @return void
+     */
+    public static function forget_accounts(array $accountids): void {
+        global $DB;
+        $select = $DB->sql_like('message', ':id');
+        foreach (array_unique(array_filter($accountids)) as $accountid) {
+            $rows = $DB->get_records_select(
+                'local_confluencebridge_log',
+                $select,
+                ['id' => '%' . $DB->sql_like_escape($accountid) . '%'],
+                '',
+                'id, message'
+            );
+            foreach ($rows as $row) {
+                $row->message = str_replace($accountid, '-', $row->message);
+                $DB->update_record('local_confluencebridge_log', $row);
+            }
+        }
+    }
+
+    /**
      * Delete log rows older than the configured lifetime.
      *
      * @param int $days Days to keep.

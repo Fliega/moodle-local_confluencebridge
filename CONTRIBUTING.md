@@ -24,11 +24,15 @@ required checks have to pass before a change is merged. The maintainer merges pu
 ## Running the tests
 
 From the Moodle root, after setting up
-[PHPUnit](https://moodledev.io/general/development/tools/phpunit):
+[PHPUnit](https://moodledev.io/general/development/tools/phpunit) and
+[Behat](https://moodledev.io/general/development/tools/behat/running):
 
 ```bash
 vendor/bin/phpunit --testsuite local_confluencebridge_testsuite
+vendor/bin/behat --config <behat.yml> --tags=@local_confluencebridge
 ```
+
+The plugin has no JavaScript. No test asks a real Confluence: the tests of the network start a small server of their own.
 
 The [test plan](docs/TEST_PLAN.md) has the cases for a check by hand, a stand-in for Confluence, and the real test. Add a
 case for every fault you repair.

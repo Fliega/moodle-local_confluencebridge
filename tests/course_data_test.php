@@ -150,4 +150,27 @@ final class course_data_test extends \advanced_testcase {
         $data = course_data::collect(get_course($course->id), ['activities' => true]);
         $this->assertSame(['Open'], array_column($data['activities'], 'name'));
     }
+
+    /**
+     * Names in several languages arrive in the language of the course, and other names are not cut at a sign.
+     */
+    public function test_names(): void {
+        $this->resetAfterTest();
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+        $both = '<span lang="en" class="multilang">Cells</span><span lang="de" class="multilang">Zellen</span>';
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course(['fullname' => $both]);
+        $gen->create_module('page', ['course' => $course->id, 'name' => $both]);
+        $gen->create_module('page', ['course' => $course->id, 'name' => 'Tests with p<0.05 & more']);
+        $forum = $gen->create_module('forum', ['course' => $course->id, 'type' => 'news']);
+        $gen->get_plugin_generator('mod_forum')->create_discussion(['course' => $course->id, 'forum' => $forum->id,
+            'userid' => $gen->create_user()->id, 'name' => $both]);
+        $data = course_data::collect(get_course($course->id), ['activities' => true, 'announcements' => true]);
+        $this->assertSame('Cells', $data['fullname']);
+        $names = array_column($data['activities'], 'name');
+        $this->assertContains('Cells', $names);
+        $this->assertContains('Tests with p<0.05 & more', $names);
+        $this->assertSame('Cells', $data['announcements'][0]['subject']);
+    }
 }

@@ -76,4 +76,13 @@ final class rolemap_parser_test extends \basic_testcase {
         $parsed = rolemap_parser::parse($text, 'groups');
         $this->assertSame($text, rolemap_parser::format($parsed['entries']));
     }
+
+    /**
+     * Moodle allows hyphens in the short names of roles.
+     */
+    public function test_role_with_a_hyphen(): void {
+        $r = rolemap_parser::parse('teaching-assistant:comment', 'users');
+        $this->assertSame([], $r['errors']);
+        $this->assertSame('teaching-assistant', $r['entries'][0]['role']);
+    }
 }

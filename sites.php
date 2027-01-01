@@ -38,7 +38,8 @@ $url = new moodle_url('/local/confluencebridge/sites.php');
 $output = $PAGE->get_renderer('core');
 
 if ($action === 'edit') {
-    $form = new site_form(new moodle_url($url, ['action' => 'edit']));
+    // As a text: a form drops the parameters of a moodle_url, and after a login in between another form would open.
+    $form = new site_form((new moodle_url($url, ['action' => 'edit'] + ($id ? ['id' => $id] : [])))->out(false));
     if ($form->is_cancelled()) {
         redirect($url);
     }

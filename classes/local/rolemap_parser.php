@@ -49,7 +49,7 @@ class rolemap_parser {
             $role = $parts[0];
             $level = $parts[1] ?? '';
             $group = $parts[2] ?? '';
-            if (!preg_match('/^[a-z0-9_]+$/', $role)) {
+            if (!preg_match('/^[a-z0-9_-]+$/D', $role)) {
                 $errors[] = get_string('rolemap_role', 'local_confluencebridge', $row);
                 continue;
             }

@@ -383,4 +383,64 @@ final class client_test extends \basic_testcase {
             $this->assertTrue(mb_check_encoding($e->debuginfo, 'UTF-8'));
         }
     }
+
+    /**
+     * Confluence may give fewer groups at a time than asked for. The groups behind the first answer are still found.
+     *
+     * @dataProvider small_answers_provider
+     * @param array $extra What the answer says about its size, besides the groups.
+     */
+    public function test_groups_in_small_answers(array $extra): void {
+        $fake = (new fake_transport())->on('GET /wiki/rest/api/group', function (array $request) use ($extra) {
+            parse_str(parse_url($request['url'], PHP_URL_QUERY), $query);
+            $results = [];
+            for ($i = $query['start']; $i < min(120, $query['start'] + 50); $i++) {
+                $results[] = ['name' => "Group $i", 'id' => "id$i"];
+            }
+            $extra = $query['start'] + 50 < 120 ? $extra : array_diff_key($extra, ['_links' => 1]);
+            return new response(200, json_encode(['results' => $results] + $extra));
+        });
+        $client = $this->client($fake);
+        $this->assertSame('id119', $client->find_group_id('Group 119'));
+        $this->assertNull($client->find_group_id('Group 120'));
+        $this->assertCount(3, $fake->sent('GET'));
+    }
+
+    /**
+     * How Confluence tells that an answer is not complete.
+     *
+     * @return array
+     */
+    public static function small_answers_provider(): array {
+        return [
+            'by its own limit' => [['limit' => 50]],
+            'by the address of the next part' => [['_links' => ['next' => '/rest/api/group?start=50']]],
+        ];
+    }
+
+    /**
+     * Signs that have a meaning in the query language do not get into the search for a person.
+     */
+    public function test_name_cannot_change_the_search(): void {
+        $fake = (new fake_transport())->json('GET /wiki/rest/api/search/user', ['results' => []]);
+        $this->client($fake)->find_account_id_by_email('zoe@example.com', 'Zoë "4" Müller\\');
+        parse_str(parse_url($fake->requests[0]['url'], PHP_URL_QUERY), $query);
+        $this->assertSame('user.fullname ~ "Zoë 4 Müller"', $query['cql']);
+    }
+
+    /**
+     * Neither the message nor the details of a failure hold the token.
+     */
+    public function test_failures_do_not_name_the_token(): void {
+        $fake = (new fake_transport())->on('GET /wiki/api/v2/spaces', new response(401, '{"message":"bad"}'));
+        try {
+            $this->client($fake)->ping();
+            $this->fail('No failure.');
+        } catch (api_exception $e) {
+            $all = $e->getMessage() . $e->debuginfo;
+            $this->assertStringContainsString('401', $all);
+            $this->assertStringNotContainsString('tok', str_replace('API token', '', $all));
+            $this->assertStringNotContainsString(base64_encode('bot@acme.test:tok'), $all);
+        }
+    }
 }

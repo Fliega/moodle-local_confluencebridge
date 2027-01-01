@@ -37,13 +37,40 @@ class course_data {
      * @return array
      */
     public static function collect(\stdClass $course, array $options): array {
+        return self::in_language_of($course, static fn(): array => self::read($course, $options));
+    }
+
+    /**
+     * Do something in the language of the course or else of the site.
+     *
+     * @param \stdClass $course Course record.
+     * @param \Closure $work What to do.
+     * @return array What it returns.
+     */
+    public static function in_language_of(\stdClass $course, \Closure $work): array {
         global $CFG;
         $before = force_current_language(!empty($course->lang) ? $course->lang : $CFG->lang);
         try {
-            return self::read($course, $options);
+            return $work();
         } finally {
             force_current_language($before);
         }
+    }
+
+    /**
+     * A name in the current language, as plain text.
+     *
+     * The filters run only for names in several languages, because they cut others such as "p<0.05" at the sign.
+     *
+     * @param string $name Name as it is stored.
+     * @param int $courseid Course it belongs to.
+     * @return string
+     */
+    public static function name(string $name, int $courseid): string {
+        if (preg_match('~<(?:span|lang)\b|\{mlang\b~i', $name)) {
+            $name = format_string($name, true, ['context' => \context_course::instance($courseid)]);
+        }
+        return self::plain($name);
     }
 
     /**
@@ -57,9 +84,7 @@ class course_data {
         global $DB, $CFG;
         require_once($CFG->libdir . '/filelib.php');
         $data = [
-            'fullname' => self::plain(
-                format_string($course->fullname, true, ['context' => \context_course::instance($course->id)])
-            ),
+            'fullname' => self::name($course->fullname, (int) $course->id),
             'shortname' => $course->shortname,
             'summary' => trim(content_to_text($course->summary ?? '', (int) ($course->summaryformat ?? FORMAT_HTML))),
             'courseurl' => (new \moodle_url('/course/view.php', ['id' => $course->id]))->out(false),
@@ -87,7 +112,7 @@ class course_data {
                 }
                 $data['activities'][] = [
                     'section' => self::plain(get_section_name($course, $cm->sectionnum)),
-                    'name' => $cm->name,
+                    'name' => self::name($cm->name, (int) $course->id),
                     'type' => $cm->get_module_type_name(),
                     'url' => $cm->url ? $cm->url->out(false) : '',
                 ];
@@ -108,7 +133,7 @@ class course_data {
             $params += ['started' => time(), 'now' => time()];
             foreach ($DB->get_records_sql($sql, $params, 0, 5) as $post) {
                 $data['announcements'][] = [
-                    'subject' => $post->name,
+                    'subject' => self::name($post->name, (int) $course->id),
                     'date' => userdate($post->timemodified, '%d %B %Y', \core_date::get_server_timezone()),
                     'url' => (new \moodle_url('/mod/forum/discuss.php', ['d' => $post->id]))->out(false),
                 ];

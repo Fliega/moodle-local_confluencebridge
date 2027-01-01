@@ -93,4 +93,12 @@ final class identity_test extends \basic_testcase {
         $this->assertSame('', identity::standard_value($user, 'password'));
         $this->assertSame('', identity::standard_value($user, 'idnumber'));
     }
+
+    /**
+     * An account id longer than its column is no account id. It would stop the sync of the whole course.
+     */
+    public function test_accountid_fits_the_table(): void {
+        $this->assertSame(str_repeat('a', 100), identity::normalise(str_repeat('a', 100), identity::MODE_ACCOUNTID));
+        $this->assertNull(identity::normalise(str_repeat('a', 101), identity::MODE_ACCOUNTID));
+    }
 }

@@ -58,7 +58,7 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
 | What | Command | Passed when |
 |---|---|---|
 | Unit tests | `vendor/bin/phpunit --testsuite local_confluencebridge_testsuite` | no failures |
-| Browser tests | `vendor/bin/behat --config <behat.yml> --tags=@local_confluencebridge` | "6 scenarios (6 passed)" |
+| Browser tests | `vendor/bin/behat --config <behat.yml> --tags=@local_confluencebridge` | "13 scenarios (13 passed)" |
 | One test | `vendor/bin/phpunit --filter test_rate_limit` | OK |
 | Tests without Moodle | `php dev/run_pure_tests.php` in the repository | "0 failed" |
 | Code | `moodle-plugin-ci phpcs --max-warnings 0`, also `phplint`, `phpmd`, `phpdoc`, `validate`, `savepoints`, `mustache`, `grunt` | no error, no warning |
@@ -97,6 +97,12 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
   *clean_log*.
 - [ ] TP-29 The short round on Moodle 4.5, which sets `arg_separator.output` of PHP to `&amp;`. In `requests.log`, the addresses with several values have
   a plain `&` between them, and long lists are read to the end. Auto: `test_query_separator`
+- [ ] TP-81 As the administrator, open the site and then the rule for editing. End the session each time (log out in a second tab), press *Save changes*
+  and log in again. The form shows the same site or rule, not an empty one. Auto: `confluence.feature`
+- [ ] TP-82 Role map `teaching-assistant:comment` for a role with this short name: it is saved. Auto: `test_role_with_a_hyphen`
+- [ ] TP-83 A rule name of 256 characters and a space key of 101 are refused beside the field. Auto: `test_long_values`
+- [ ] TP-84 Take the certificate of the stand-in out of `curl.cainfo`. *Test connection* names the certificate, and `requests.log` has no new line.
+  Auto: `test_unknown_certificate`
 - [ ] TP-80 Activity log with a course named "A & B" and a deleted course: the first shows its name with a link, the second its number.
 
 ## The course page
@@ -110,6 +116,10 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
 - [ ] TP-35 Delete the course page in Confluence, or set its status to `trashed` in `data.json`. The next sync writes it again and says so.
   Auto: `test_deleted_page_is_written_again`
 - [ ] TP-36 A space with the key of the rule exists already. Moodle does not touch it and reports an error.
+- [ ] TP-38 Change the rule to a page in the shared space HANDBOOK and sync. The log names the space with the old page, a new page is in
+  HANDBOOK, and the old one gets no new version when the course is renamed. Auto: `test_page_in_another_space`
+- [ ] TP-39 Switch on the filter *Multi-language content* for headings. Give the course, an activity and an announcement a name in two languages, and sync as a
+  person with the second one. The page has the first language and no tags. Auto: `test_names`, `test_title_in_several_languages`
 - [ ] TP-37 The page in Confluence was edited by hand at the moment of the sync (409). The log has the error, and the next sync writes the page.
 
 ## Access
@@ -124,13 +134,16 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
   Auto: `test_new_groups_after_a_shared_list`
 - [ ] TP-44 Groups mode with `student:view:moodle-group-4990`: the group is found. With a group that does not exist, the log names it.
   Auto: `test_many_groups`
-- [ ] TP-45 Delete the data of a person with *Data requests*. The account is gone, and the permission in Confluence is taken back.
+- [ ] TP-45 Delete the data of a person with *Data requests*. The account is gone, the permission in Confluence is taken back, and the activity log
+  no longer contains the account id. Auto: `test_delete_cleans_messages`
 - [ ] TP-78 A learner of a course in a rule connects their own account under *Preferences > Connect my Atlassian account*, opens the page again,
   disconnects, opens it twice more and connects another account. Opening the page changes nothing. After *Disconnect* no account is stored, a sync
   of the course is waiting, and the page offers *Connect with Atlassian*. With *Identify people by* e-mail, the page says before and after that
   Moodle looks for the account by this field; with *Look up accounts by e-mail* off it does not say so. Auto: `account_connector_test`
 - [ ] TP-79 Refuse the consent at Atlassian, let the token endpoint answer 500, and let `/me` answer without an account id. Each time a message
   says that nothing was connected, and the account from before stays. Auto: `test_unusable_answer`
+- [ ] TP-49 *Identify people by* the ID number, which holds the account id; one learner has 120 letters there. The others get access, and this one is
+  counted as unmatched. Auto: `test_too_long_account_id`
 - [ ] TP-46 (real site) Three people with a visible e-mail address, a hidden one, and a field with the account id. The log is right about each.
 - [ ] TP-47 (real site) Open the space as a person of each level: view, comment, edit, admin.
 
@@ -143,6 +156,12 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
 - [ ] TP-53 Take HANDBOOK off the rule. Page 501 is no longer shown, although it is still linked.
 - [ ] TP-54 `page.php?id=<course>&pageid=503` as a student is refused, also with the id of another course.
 - [ ] TP-55 A person who is not enrolled is led to the enrolment page.
+- [ ] TP-59 Set the status of page 501 to `trashed` in `data.json` and wait five minutes, or purge the caches. `cbreal4` reads that the page cannot
+  be shown, the teacher that it is in the trash. With `archived` both can read it. Auto: `test_unpublished_pages`
+- [ ] TP-85 As the teacher, type an address into *Link another Confluence page*, end the session in a second tab, press *Link page* and log in. The
+  Confluence page of the course opens. Auto: `confluence.feature`
+- [ ] TP-86 Stop the stand-in. `cbreal4` opens page 501 and reads one plain sentence without a server name; the teacher sees the reason.
+  Auto: `confluence.feature`
 - [ ] TP-56 Panel and page 501 at a width of 390 and 1366 pixels, light and dark. Wide tables scroll inside the page.
 
 - [ ] TP-57 As the teacher, press *Remove link* beside page 501. It is gone from the list, `cbreal4` cannot open it any more by its address, the
@@ -159,7 +178,7 @@ After every *Sync now*, run cron or `php admin/cli/adhoc_task.php --execute`.
 [{"method": "POST", "path": "/permission", "do": 429, "retry": 120, "after": 10}]
 ```
 
-`do` is a status, `hang`, `html`, `broken` or `cut`. `after` lets that many requests pass first, and with `"chance": 20` only 20 of 100
+`do` is a status, `hang`, `html`, `broken`, `cut` or `lost` (the request is carried out, but the answer is 504). `after` lets that many requests pass first, and with `"chance": 20` only 20 of 100
 matching requests go wrong.
 
 - [ ] TP-60 429 after ten permissions: the sync stops at once and is queued again for the time asked for (at least a minute, at most an hour).
@@ -187,10 +206,13 @@ matching requests go wrong.
 - [ ] TP-74 Every second to fifth request fails at random, over many runs in which people come and leave: nobody who belongs to the course loses
   access, and afterwards, without failures, the permissions are exactly right. Auto: `random_failures_test`; for a long trial, set the variable
   `CONFLUENCEBRIDGE_ROUNDS` to 1000 or more.
+- [ ] TP-87 `{"method": "POST", "path": "/rest/api/space", "do": "lost"}` in `fail.json` while a new course is synchronised, then the same with
+  `/api/v2/pages` and another course: the course uses what was created, and the next sync reports no error. Auto: `test_lost_answer_when_the_space_is_created`,
+  `test_lost_answer_when_the_page_is_created`
 - [ ] TP-64 `cut` and `broken`: an error that says the address does not answer like Confluence, and no request that writes.
-- [ ] TP-65 A redirect to another server: the token is not sent there.
+- [ ] TP-65 A redirect to another server: the token is not sent there. Auto: `test_redirect_to_another_server`
 - [ ] TP-66 A site address that points to the own network (127.0.0.1, 10.0.0.0/8), with the blocked hosts of Moodle unchanged: refused, and no request
-  arrives.
+  arrives. *Test connection* says that the address is blocked. Auto: `test_blocked_address`
 - [ ] TP-67 After all this, search for the token in a dump of the database, in the error log of PHP and in the output of cron. It is nowhere.
 
 ## Update and removal

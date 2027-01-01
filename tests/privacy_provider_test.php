@@ -115,4 +115,29 @@ final class privacy_provider_test extends \core_privacy\tests\provider_testcase 
         $this->assertTrue($DB->record_exists('local_confluencebridge_grant', ['userid' => $b->id, 'timereleased' => 0]));
         $this->assertCount(1, \core\task\manager::get_adhoc_tasks(\local_confluencebridge\task\revoke_access::class));
     }
+
+    /**
+     * Messages of the sync name accounts. After the deletion they no longer do, and messages about others stay complete.
+     */
+    public function test_delete_cleans_messages(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $users = [$this->getDataGenerator()->create_user(), $this->getDataGenerator()->create_user()];
+        array_map([$this, 'add_data'], $users);
+        $DB->set_field('local_confluencebridge_account', 'accountid', '712020:ada_1', ['userid' => $users[0]->id]);
+        $DB->set_field('local_confluencebridge_grant', 'identifier', '712020:old', ['userid' => $users[0]->id]);
+        $messages = ['user 712020:ada_1: refused', 'user 712020:old: refused', 'user 712020:adaX1: refused'];
+        foreach ($messages as $message) {
+            \local_confluencebridge\local\logger::log('sync', 'warning', $message);
+        }
+        $context = \context_system::instance();
+        provider::delete_data_for_users(new \core_privacy\local\request\approved_userlist(
+            $context,
+            'local_confluencebridge',
+            [$users[0]->id]
+        ));
+        $left = $DB->get_fieldset_select('local_confluencebridge_log', 'message', "action = 'sync' AND userid IS NULL");
+        sort($left);
+        $this->assertSame(['user -: refused', 'user -: refused', 'user 712020:adaX1: refused'], $left);
+    }
 }

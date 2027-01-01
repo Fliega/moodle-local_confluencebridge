@@ -135,6 +135,12 @@ class rule_form extends \moodleform {
         $mform->addHelpButton('rolemap', 'rolemap', 'local_confluencebridge');
         $mform->hideIf('rolemap', 'permmode', 'eq', 'none');
 
+        // As long as the columns of the table.
+        $lengths = ['name' => 255, 'spacekeytemplate' => 100, 'spacenametemplate' => 255, 'sharedspacekey' => 100,
+            'parentpageid' => 40, 'pagetitletemplate' => 255];
+        foreach ($lengths as $field => $length) {
+            $mform->addRule($field, get_string('maximumchars', '', $length), 'maxlength', $length, 'client');
+        }
         $this->add_action_buttons();
     }
 

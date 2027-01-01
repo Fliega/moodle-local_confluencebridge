@@ -102,6 +102,9 @@ class page_linker {
         if (!$space || (string) ($page['spaceId'] ?? '') !== (string) $space['id']) {
             throw new \moodle_exception('error_outofscope', 'local_confluencebridge', '', strtoupper((string) $parsed['spacekey']));
         }
+        if (!page_reader::is_published($page)) {
+            throw new \moodle_exception('error_pagenotpublished', 'local_confluencebridge');
+        }
         $existing = $DB->get_record('local_confluencebridge_page', ['linkid' => $link->id, 'pageid' => $parsed['pageid']]);
         if ($existing) {
             return $existing;

@@ -218,14 +218,17 @@ class sync_manager {
      * @return array
      */
     private function vars(): array {
-        $category = \core_course_category::get($this->course->category, IGNORE_MISSING, true);
-        return [
-            'shortname' => $this->course->shortname,
-            'fullname' => $this->course->fullname,
-            'idnumber' => $this->course->idnumber ?? '',
-            'id' => (string) $this->course->id,
-            'category' => $category ? course_data::plain($category->get_formatted_name()) : '',
-        ];
+        // Not in the language of the person who started the sync, or the title of the page would change with every person.
+        return course_data::in_language_of($this->course, function (): array {
+            $category = \core_course_category::get($this->course->category, IGNORE_MISSING, true);
+            return [
+                'shortname' => $this->course->shortname,
+                'fullname' => course_data::name($this->course->fullname, (int) $this->course->id),
+                'idnumber' => $this->course->idnumber ?? '',
+                'id' => (string) $this->course->id,
+                'category' => $category ? course_data::plain($category->get_formatted_name()) : '',
+            ];
+        });
     }
 
     /**
@@ -302,7 +305,16 @@ class sync_manager {
             $this->note($message, logger::DRYRUN);
             return null;
         }
-        $created = $this->client->create_space($key, $name, 'Created by Moodle for course ' . $this->course->shortname);
+        try {
+            $created = $this->client->create_space($key, $name, 'Created by Moodle for course ' . $this->course->shortname);
+        } catch (api_exception $e) {
+            // The space may be there although the answer got lost. It did not exist a moment ago, so it is ours. Later nobody
+            // could tell any more, and every sync would refuse it.
+            $created = $e->is_outage() ? $this->client->get_space_by_key($key) : null;
+            if (!$created) {
+                throw $e;
+            }
+        }
         // No further request before the space is recorded: if that failed, the next sync would refuse the space.
         $space = isset($created['id'], $created['key']) ? $created : $this->client->get_space_by_key($key);
         if (!$space) {
@@ -337,6 +349,11 @@ class sync_manager {
         $ownspace = $this->rule['linkmode'] === 'ownspace' ? 1 : 0;
         $link = $this->link();
         if ($link) {
+            if ((string) $link->rootpageid !== '' && (string) $link->spaceid !== $spaceid) {
+                // The rule leads to another space now. Otherwise the page in the old one would be updated for ever.
+                $this->note(get_string('sync_pagemoved', 'local_confluencebridge', $link->spacekey));
+                $link->rootpageid = $link->rooturl = $link->contenthash = null;
+            }
             $link->ownspace = $ownspace;
             $link->spacekey = $spacekey;
             $link->spaceid = $spaceid;
@@ -430,7 +447,15 @@ class sync_manager {
                 throw new api_exception(get_string('sync_pageexists', 'local_confluencebridge', $title));
             }
             $parent = $this->rule['linkmode'] === 'sharedspace' ? (string) $this->rule['parentpageid'] : null;
-            $page = $this->client->create_page($spaceid, $title, $body, $parent);
+            try {
+                $page = $this->client->create_page($spaceid, $title, $body, $parent);
+            } catch (api_exception $e) {
+                // As with the space: a page whose answer got lost would be refused by every later sync.
+                $page = $e->is_outage() ? $this->client->find_page_by_title($spaceid, $title) : null;
+                if (!$page) {
+                    throw $e;
+                }
+            }
             $pageid = (string) $page['id'];
             $this->note(get_string('sync_pagecreated', 'local_confluencebridge', $title));
         }

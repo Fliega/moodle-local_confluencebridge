@@ -23,6 +23,7 @@ use core_privacy\local\request\contextlist;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
 use local_confluencebridge\local\grant_store;
+use local_confluencebridge\local\logger;
 
 /**
  * Privacy provider.
@@ -151,6 +152,7 @@ class provider implements
     public static function delete_data_for_user(approved_contextlist $contextlist): void {
         global $DB;
         $userid = $contextlist->get_user()->id;
+        self::forget_accounts('= :userid', ['userid' => $userid]);
         $DB->delete_records('local_confluencebridge_account', ['userid' => $userid]);
         $DB->delete_records('local_confluencebridge_log', ['userid' => $userid]);
         $DB->set_field('local_confluencebridge_page', 'addedby', 0, ['addedby' => $userid]);
@@ -164,9 +166,26 @@ class provider implements
             return;
         }
         [$insql, $params] = $DB->get_in_or_equal($userlist->get_userids(), SQL_PARAMS_NAMED);
+        self::forget_accounts($insql, $params);
         $DB->delete_records_select('local_confluencebridge_account', "userid $insql", $params);
         $DB->delete_records_select('local_confluencebridge_log', "userid $insql", $params);
         $DB->set_field_select('local_confluencebridge_page', 'addedby', 0, "addedby $insql", $params);
         grant_store::release_users($userlist->get_userids());
+    }
+
+    /**
+     * Take the accounts of people out of log messages that belong to somebody else or to nobody.
+     *
+     * @param string $condition SQL condition for the user id.
+     * @param array $params Its parameters.
+     * @return void
+     */
+    private static function forget_accounts(string $condition, array $params): void {
+        global $DB;
+        $people = "subjecttype = 'user' AND userid $condition";
+        logger::forget_accounts(array_merge(
+            $DB->get_fieldset_select('local_confluencebridge_account', 'accountid', "userid $condition", $params),
+            $DB->get_fieldset_select(grant_store::TABLE, 'DISTINCT identifier', $people, $params)
+        ));
     }
 }

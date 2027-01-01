@@ -81,7 +81,8 @@ class identity {
             return null;
         }
         if ($mode === self::MODE_ACCOUNTID) {
-            return preg_match('/^[A-Za-z0-9:_-]{10,128}$/', $value) ? $value : null;
+            // Not longer than the columns that keep it: one wrong value would stop the sync of the whole course.
+            return preg_match('/^[A-Za-z0-9:_-]{10,100}$/D', $value) ? $value : null;
         }
         return filter_var($value, FILTER_VALIDATE_EMAIL) ? strtolower($value) : null;
     }

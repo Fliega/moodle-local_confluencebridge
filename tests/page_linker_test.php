@@ -266,4 +266,84 @@ final class page_linker_test extends \advanced_testcase {
         $this->assertEquals($old->id, page_linker::current_link((int) $this->course->id)->id);
         $this->assertNull(page_linker::current_link(0));
     }
+
+    /**
+     * Drafts and pages in the trash cannot be read in Confluence, so Moodle does not show them either.
+     *
+     * @dataProvider unpublished_provider
+     * @param string $status Status in Confluence.
+     */
+    public function test_unpublished_pages(string $status): void {
+        global $DB;
+        $page = ['id' => '777', 'title' => 'Exam questions', 'spaceId' => '10', 'status' => $status,
+            'body' => ['view' => ['value' => 'Question 1']]];
+        $this->fake->json('GET /wiki/api/v2/pages/777', $page);
+        $address = 'https://acme.atlassian.net/wiki/spaces/OWN/pages/777';
+        $this->assertSame('error_pagenotpublished', $this->try_link($address));
+        $this->assertSame(0, $DB->count_records('local_confluencebridge_page'));
+        $this->assertSame('error_pagenotpublished', $this->try_read('777'));
+    }
+
+    /**
+     * States of a page that nobody can read.
+     *
+     * @return array
+     */
+    public static function unpublished_provider(): array {
+        return ['in the trash' => ['trashed'], 'draft' => ['draft'], 'deleted' => ['deleted']];
+    }
+
+    /**
+     * An archived page can still be read in Confluence, and in Moodle.
+     */
+    public function test_archived_page(): void {
+        $this->fake->json('GET /wiki/api/v2/pages/777', ['id' => '777', 'title' => 'T', 'spaceId' => '10',
+            'status' => 'archived']);
+        $this->assertSame('', $this->try_read('777'));
+    }
+
+    /**
+     * The link to Confluence is an address on the web, whatever the answer says.
+     */
+    public function test_address_in_confluence(): void {
+        $this->fake
+            ->json('GET /wiki/api/v2/pages/1', ['id' => '1', 'spaceId' => '10',
+                '_links' => ['base' => 'javascript:alert(1)//', 'webui' => '/spaces/OWN/pages/1']])
+            ->json('GET /wiki/api/v2/pages/2', ['id' => '2', 'spaceId' => '10',
+                '_links' => ['base' => 'https://wiki.acme.test/wiki', 'webui' => '/spaces/OWN/pages/2']]);
+        $link = page_linker::current_link((int) $this->course->id);
+        $this->assertSame('https://acme.atlassian.net/wiki/spaces/OWN/pages/1', page_reader::read($link, '1')['external']);
+        $this->assertSame('https://wiki.acme.test/wiki/spaces/OWN/pages/2', page_reader::read($link, '2')['external']);
+    }
+
+    /**
+     * A failure is not kept: the page is shown as soon as Confluence answers again.
+     */
+    public function test_failure_is_not_kept(): void {
+        $answers = [new http\response(503, ''), new http\response(200, '{"id": "777", "spaceId": "10", "title": "T"}')];
+        $this->fake->on('GET /wiki/api/v2/pages/777', function () use (&$answers) {
+            return array_shift($answers);
+        });
+        $this->assertSame('apierror', $this->try_read('777'));
+        $this->assertSame('', $this->try_read('777'));
+    }
+
+    /**
+     * Two courses with the same page: each one is checked for itself, also when the page comes from the cache.
+     */
+    public function test_cached_page_of_another_course(): void {
+        global $DB;
+        $this->fake
+            ->json('GET /wiki/api/v2/pages/777', ['id' => '777', 'title' => 'T', 'spaceId' => '10'])
+            ->json('GET /wiki/api/v2/spaces/10', ['id' => '10', 'key' => 'OWN']);
+        $this->assertSame('', $this->try_read('777'));
+        $other = clone page_linker::current_link((int) $this->course->id);
+        unset($other->id);
+        $other->courseid = $this->getDataGenerator()->create_course()->id;
+        $other->spaceid = '11';
+        $other->spacekey = 'OTHER';
+        $other->id = $DB->insert_record('local_confluencebridge_link', $other);
+        $this->expectExceptionMessage(get_string('error_pageoutofscope', 'local_confluencebridge'));
+        page_reader::read($other, '777');
+    }
 }

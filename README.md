@@ -76,14 +76,14 @@ More: [example rules](docs/rules-cookbook.md) | [permissions](docs/permissions-a
 ## Quality
 
 <details>
-<summary>189 unit tests, and 72 runs with random failures in which nobody who stayed lost access. All with a stand-in for Confluence.</summary>
+<summary>219 unit tests, and 72 runs with random failures in which nobody who stayed lost access. All with a stand-in for Confluence.</summary>
 
 <br>
 
-| What | How much (version 0.2.1; the rows marked * were measured with 0.1.5) |
+| What | How much (version 0.2.2; the rows marked * were measured with 0.1.5) |
 |---|---|
-| Unit tests | 189 tests with 1,298 checks, Moodle 5.3 (PostgreSQL, MariaDB) and 4.5 (PostgreSQL) |
-| Browser tests | 6 scenarios with 69 steps in Firefox on Moodle 5.3; in Chrome with version 0.2.0 |
+| Unit tests | 219 tests with 1,387 checks, on Moodle 4.5 and 5.3, each with PostgreSQL and MariaDB |
+| Browser tests | 13 scenarios with 170 steps in Chrome on Moodle 4.5 and 5.3; in Firefox with version 0.2.1 |
 | Large course * | 300 students with access for each person: 404 requests and 3 seconds for the first sync, 4 requests without changes |
 | Many courses * | 128 courses connected in one cron run of 23 seconds, with 2,442 permissions |
 | Failures * | wrong token, no rights, request limit, outage, hanging server, unreadable answers, redirects to other servers |

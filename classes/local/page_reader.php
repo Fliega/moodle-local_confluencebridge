@@ -40,7 +40,11 @@ class page_reader {
         $data = $cache->get($site->id . '_' . $pageid);
         if ($data === false) {
             $page = site_repository::client_for($site)->get_page($pageid, 'view');
-            $base = ($page['_links']['base'] ?? $site->siteurl . '/wiki');
+            if (!self::is_published($page)) {
+                throw new \moodle_exception('error_pagenotpublished', 'local_confluencebridge');
+            }
+            $base = (string) ($page['_links']['base'] ?? '');
+            $base = preg_match('~^https://~i', $base) ? $base : $site->siteurl . '/wiki';
             $data = json_encode([
                 'title' => $page['title'] ?? $pageid,
                 'html' => self::complete_links((string) ($page['body']['view']['value'] ?? ''), $site->siteurl),
@@ -55,6 +59,16 @@ class page_reader {
             throw new \moodle_exception('error_pageoutofscope', 'local_confluencebridge');
         }
         return $page;
+    }
+
+    /**
+     * Whether a page can be read in Confluence. Its interface also returns drafts and pages in the trash.
+     *
+     * @param array $page Page as Confluence returns it.
+     * @return bool
+     */
+    public static function is_published(array $page): bool {
+        return in_array($page['status'] ?? 'current', ['current', 'archived'], true);
     }
 
     /**

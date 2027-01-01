@@ -63,8 +63,8 @@ function local_confluencebridge_server_data(string $file, ?array $data = null): 
  * Answers a request that shall go wrong.
  *
  * The rules in fail.json look like {"method": "GET", "path": "group", "do": 429, "retry": 90, "after": 10}: from the
- * eleventh matching request on, the answer is 429. "do" is a status, "hang", "html", "broken" or "cut". With "chance": 20,
- * only 20 of 100 matching requests go wrong.
+ * eleventh matching request on, the answer is 429. "do" is a status, "hang", "html", "broken", "cut" or "lost": the
+ * request is carried out, but a gateway answers with 504. With "chance": 20, only 20 of 100 matching requests go wrong.
  *
  * @param string $method
  * @param string $path
@@ -94,6 +94,8 @@ function local_confluencebridge_server_failure(string $method, string $path): ?a
                 return [200, '{"results":[{"id":"1","na', []];
             case 'cut':
                 return [200, '{"results":[', ['Content-Length' => 5000]];
+            case 'lost':
+                return [504, '', [], 'lost'];
             default:
                 $headers = isset($rule['retry']) ? ['Retry-After' => $rule['retry']] : [];
                 return [(int) $rule['do'], json_encode(['message' => $rule['message'] ?? 'Problem']), $headers];
@@ -255,7 +257,7 @@ while (true) {
     [$method, $address] = $request;
     file_put_contents($options['data'] . '/requests.log', date('H:i:s') . " $method $address\n", FILE_APPEND);
     $answer = local_confluencebridge_server_failure($method, $address);
-    if (!$answer) {
+    if (!$answer || isset($answer[3])) {
         if (str_starts_with($headers['authorization'] ?? '', 'Basic ')) {
             parse_str((string) parse_url($address, PHP_URL_QUERY), $query);
             $path = urldecode((string) parse_url($address, PHP_URL_PATH));
@@ -263,7 +265,7 @@ while (true) {
         } else {
             [$status, $data] = [401, ['message' => 'Unauthorized']];
         }
-        $answer = [$status, $status === 204 ? '' : json_encode($data, JSON_UNESCAPED_UNICODE), []];
+        $answer ??= [$status, $status === 204 ? '' : json_encode($data, JSON_UNESCAPED_UNICODE), []];
     }
     [$status, $body, $extra] = $answer;
     if ($status) {

@@ -35,7 +35,7 @@ class client {
     private const MAX_GROUP_PAGES = 500;
     /** @var int Seconds for which groups of a site are remembered between the courses of a run. */
     private const GROUPS_LIFETIME = 10 * MINSECS;
-    /** @var array Groups read so far by site address, with "ids" by name in lower case, "page", "complete" and "time". */
+    /** @var array Groups read so far by site address, with "ids" by name in lower case, "start", "requests", "complete" and "time". */
     private static array $groups = [];
     /** @var bool Whether this client itself began the list of groups. Only such a list tells that a group does not exist. */
     private bool $groupsread = false;
@@ -370,15 +370,18 @@ class client {
      * @return string|null Group id.
      */
     private function read_groups(string $site, string $name): ?string {
-        $known = self::$groups[$site] ?? ['ids' => [], 'page' => 0, 'complete' => false, 'time' => time()];
+        $known = self::$groups[$site] ?? ['ids' => [], 'start' => 0, 'requests' => 0, 'complete' => false, 'time' => time()];
         while (!isset($known['ids'][$name]) && !$known['complete']) {
-            $data = $this->request('GET', '/wiki/rest/api/group', ['start' => $known['page'] * 200, 'limit' => 200]);
+            $data = $this->request('GET', '/wiki/rest/api/group', ['start' => $known['start'], 'limit' => 200]);
             $results = self::results($data);
             foreach ($results as $group) {
                 $known['ids'] += [\core_text::strtolower((string) ($group['name'] ?? '')) => (string) ($group['id'] ?? '')];
             }
-            $known['page']++;
-            $known['complete'] = count($results) < 200 || $known['page'] >= self::MAX_GROUP_PAGES;
+            // Confluence may give fewer groups at a time than it was asked for. Then a short answer is not the last one.
+            $known['start'] += count($results);
+            $known['requests']++;
+            $more = $results && (count($results) >= (int) ($data['limit'] ?? 200) || !empty($data['_links']['next']));
+            $known['complete'] = !$more || $known['requests'] >= self::MAX_GROUP_PAGES;
             self::$groups[$site] = $known;
         }
         return $known['ids'][$name] ?? null;
@@ -420,7 +423,8 @@ class client {
      */
     public function find_account_id_by_email(string $email, string $fullname): ?string {
         $data = $this->request('GET', '/wiki/rest/api/search/user', [
-            'cql' => 'user.fullname ~ "' . str_replace('"', '', $fullname) . '"',
+            // Both signs would change the meaning of the query.
+            'cql' => 'user.fullname ~ "' . str_replace(['"', '\\'], '', $fullname) . '"',
             'limit' => 25,
         ]);
         foreach (self::results($data) as $hit) {

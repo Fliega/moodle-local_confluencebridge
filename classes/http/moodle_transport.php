@@ -40,6 +40,9 @@ class moodle_transport implements transport {
             'CURLOPT_RETURNTRANSFER' => true,
             'CURLOPT_TIMEOUT' => $timeout,
             'CURLOPT_HTTPHEADER' => $lines,
+            // Moodle does not check certificates unless it is asked to. Without the check, anybody in between could read the token.
+            'CURLOPT_SSL_VERIFYPEER' => 1,
+            'CURLOPT_SSL_VERIFYHOST' => 2,
         ];
         $curl = new \curl();
         $method = strtoupper($method);
@@ -53,6 +56,10 @@ class moodle_transport implements transport {
             throw new api_exception(get_string('api_network', 'local_confluencebridge', $curl->error));
         }
         $info = $curl->get_info();
+        if (empty($info['http_code'])) {
+            // Moodle has not sent the request, because its settings block the address. The reason comes instead of an answer.
+            throw new api_exception(get_string('api_network', 'local_confluencebridge', (string) $raw));
+        }
         $responseheaders = [];
         foreach ((array) $curl->get_raw_response() as $line) {
             if (strpos($line, ':') !== false) {

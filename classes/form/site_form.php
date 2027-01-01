@@ -92,6 +92,10 @@ class site_form extends \moodleform {
         $mform->addElement('advcheckbox', 'enabled', get_string('enabled', 'local_confluencebridge'));
         $mform->setDefault('enabled', 1);
 
+        // As long as the columns of the table.
+        foreach (['name' => 255, 'siteurl' => 255, 'email' => 255, 'cloudid' => 100] as $field => $length) {
+            $mform->addRule($field, get_string('maximumchars', '', $length), 'maxlength', $length, 'client');
+        }
         $this->add_action_buttons();
     }
 

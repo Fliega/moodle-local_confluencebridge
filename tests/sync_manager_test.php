@@ -1359,4 +1359,123 @@ final class sync_manager_test extends \advanced_testcase {
         \core\task\manager::adhoc_task_from_record(reset($alive))->execute();
         $this->assertSame([], $this->people());
     }
+
+    /**
+     * A rule that leads to another space: the page is written there, and the one in the old space is left alone.
+     */
+    public function test_page_in_another_space(): void {
+        global $DB;
+        $ruleid = $this->make_rule();
+        $course = $this->getDataGenerator()->create_course(['fullname' => 'Cells']);
+        sync_manager::run($course->id);
+        $this->otherspaces = ['BIO' => '77'];
+        $this->fake->json('GET /wiki/api/v2/spaces/77/pages', ['results' => []]);
+        $DB->update_record('local_confluencebridge_rule', (object) [
+            'id' => $ruleid, 'linkmode' => 'sharedspace', 'sharedspacekey' => 'BIO']);
+        $DB->set_field('course', 'fullname', 'Cells & tissue', ['id' => $course->id]);
+        $result = sync_manager::run($course->id);
+        $this->assertContains(get_string('sync_pagemoved', 'local_confluencebridge', "M$course->id"), $result['messages']);
+        $this->assertCount(0, $this->fake->sent('PUT'));
+        $pages = $this->fake->sent('POST', '/wiki/api/v2/pages');
+        $this->assertSame('77', json_decode(end($pages)['body'], true)['spaceId']);
+        $link = $DB->get_record('local_confluencebridge_link', ['courseid' => $course->id]);
+        $this->assertStringContainsString('/spaces/BIO/pages/', $link->rooturl);
+        // From then on it is an ordinary page.
+        $this->assertContains(get_string('sync_pagesame', 'local_confluencebridge'), sync_manager::run($course->id)['messages']);
+    }
+
+    /**
+     * The space was created, but the answer got lost. The course uses it, in this run and in the next one.
+     *
+     * @dataProvider lost_answer_provider
+     * @param int $status What arrives instead of the answer.
+     */
+    public function test_lost_answer_when_the_space_is_created(int $status): void {
+        $this->make_rule();
+        $course = $this->getDataGenerator()->create_course();
+        $this->fake->after = fn(array $r, response $a) => $r['method'] === 'POST' && str_ends_with($r['url'], '/rest/api/space')
+            ? new response($status, '') : $a;
+        $this->assertSame('ok', sync_manager::run($course->id)['status']);
+        $this->assertSame('ok', sync_manager::run($course->id)['status']);
+        $this->assertCount(1, $this->fake->sent('POST', '/wiki/rest/api/space'));
+    }
+
+    /**
+     * The same for the page.
+     *
+     * @dataProvider lost_answer_provider
+     * @param int $status What arrives instead of the answer.
+     */
+    public function test_lost_answer_when_the_page_is_created(int $status): void {
+        global $DB;
+        $this->make_rule();
+        $course = $this->getDataGenerator()->create_course();
+        $written = false;
+        $this->fake->after = function (array $r, response $a) use (&$written, $status) {
+            if ($r['method'] === 'POST' && str_ends_with($r['url'], '/api/v2/pages')) {
+                $written = true;
+                return new response($status, '');
+            }
+            $search = $r['method'] === 'GET' && str_contains($r['url'], '/spaces/900/pages');
+            return $search && $written ? new response(200, '{"results": [{"id": "1234"}]}') : $a;
+        };
+        $this->assertSame('ok', sync_manager::run($course->id)['status']);
+        $this->assertSame('1234', $DB->get_field('local_confluencebridge_link', 'rootpageid', ['courseid' => $course->id]));
+        $this->assertSame('ok', sync_manager::run($course->id)['status']);
+        $this->assertCount(1, $this->fake->sent('POST', '/wiki/api/v2/pages'));
+    }
+
+    /**
+     * How an answer gets lost.
+     *
+     * @return array
+     */
+    public static function lost_answer_provider(): array {
+        return ['no answer' => [0], 'a gateway that gave up' => [504]];
+    }
+
+    /**
+     * A refusal is not taken for a lost answer: Moodle does not look for a space that it was not allowed to create.
+     */
+    public function test_refused_space(): void {
+        $this->make_rule();
+        $course = $this->getDataGenerator()->create_course();
+        $this->fake->after = fn(array $r, response $a) => $r['method'] === 'POST' ? new response(403, '{}') : $a;
+        $this->assertSame('error', sync_manager::run($course->id)['status']);
+        $this->assertCount(1, $this->fake->sent('GET', '/wiki/api/v2/spaces?keys='));
+    }
+
+    /**
+     * One learner with an impossible account id in the profile does not keep the others out.
+     */
+    public function test_too_long_account_id(): void {
+        global $DB;
+        $DB->update_record('local_confluencebridge_site', (object) [
+            'id' => $this->site->id, 'identityfield' => 'idnumber', 'identitymode' => 'accountid']);
+        $this->make_users_rule();
+        $gen = $this->getDataGenerator();
+        $course = $gen->create_course();
+        foreach (['acc-ada-000001', str_repeat('x', 120)] as $id) {
+            $gen->create_and_enrol($course, 'student', ['idnumber' => $id]);
+        }
+        $result = sync_manager::run($course->id);
+        $this->assertNotSame('error', $result['status']);
+        $this->assertSame(['acc-ada-000001'], $this->people());
+    }
+
+    /**
+     * The title of the page does not depend on who starts the sync, and has no tags.
+     */
+    public function test_title_in_several_languages(): void {
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+        $this->make_rule();
+        $course = $this->getDataGenerator()->create_course(['shortname' => 'BIO', 'fullname' =>
+            '<span lang="en" class="multilang">Cells</span><span lang="de" class="multilang">Zellen</span>']);
+        force_current_language('de');
+        sync_manager::run($course->id);
+        force_current_language('');
+        $this->assertSame('Cells (BIO)', json_decode($this->fake->sent('POST', '/api/v2/pages')[0]['body'], true)['title']);
+        $this->assertSame('Cells', json_decode($this->fake->sent('POST', '/rest/api/space')[0]['body'], true)['name']);
+    }
 }

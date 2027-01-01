@@ -25,6 +25,11 @@ Start with *Activity log*. Each message says what Moodle tried and which call fa
 | "The connected account may not see the permissions of the space ..." | The account is not administrator of the space | Make it administrator of the space. Moodle changes no permission until then |
 | "... are looked up in the next run" | More than 200 people had to be looked up | Nothing to do. The next run follows in a minute |
 | "The page was deleted in Confluence and is written again" | Somebody deleted the page or put it in the trash | Nothing to do. Moodle wrote it again. To stop this, change the rule |
+| "Network error: SSL certificate problem" | The server does not trust the certificate. Often a proxy opens encrypted connections and shows its own | Set `curl.cainfo` in `php.ini` to a file that also holds the certificate of the proxy, for the web server and the command line |
+| "Network error: The URL is blocked" | *HTTP security* of Moodle blocks the address or the port | Check *Site administration > General > Security > HTTP security* |
+| "This page is in the trash of Confluence or has not been published yet" | Somebody deleted the linked page or took it back to a draft | Restore or publish it in Confluence, or remove the link in the course |
+| Students read "This page cannot be shown right now" | Confluence did not give the page | Open it as a teacher, who sees the reason |
+| "The course uses another space now" | The rule leads to another space | Nothing to do. Delete the page in the old space if nobody needs it |
 | Nothing happens after a change | Cron is not running, or dry run is on | Run `php admin/cli/cron.php`, check Settings |
 | Students still have access after unenrolment | Groups mode: the Confluence group still has them | Fix membership in your identity provider |
 | Embedded page shows no images | Attachments are not proxied | Known limitation. Open the page in Confluence |

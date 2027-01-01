@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.2.2 (beta) - 2027-01-01
+
+Security:
+
+- Moodle did not check the certificate of Confluence, so that somebody between the two servers could have read the API token. A certificate
+  that the server does not trust ends the connection now. Behind a proxy that opens encrypted connections, PHP has to know the certificate of
+  this proxy, see *Troubleshooting*.
+- A linked page that was put in the trash in Confluence, or taken back to a draft, was still shown in Moodle.
+- Learners who opened a page while Confluence could not be reached read about server names and API tokens. They get a plain sentence now;
+  people who may link pages still see the reason.
+- After a person's data was deleted, messages in the activity log could still name their Atlassian account.
+
+Sync:
+
+- When the answer to the creation of a space or a page got lost, every later sync of the course refused with "already exists".
+- After a rule was changed to another space, Moodle went on updating the page in the old space and never wrote one in the new space.
+- One profile field with more than 100 characters in place of the account id stopped the sync of the whole course.
+- If Confluence gives fewer groups at a time than Moodle asks for, groups behind the first ones were reported as missing and lost their access.
+- Names in several languages were written to Confluence with their tags, and the title of the page followed the language of the person who
+  started the sync. Names such as "p<0.05" were cut in the heading.
+- A backslash in a person's name made the search for the account fail.
+
+Pages in Moodle:
+
+- When the login ended while a site or a rule was being edited, sending the form led to the list after logging in again, or to an empty form for a
+  new one. Moodle returns to the same site or rule now.
+- Role maps accept roles with a hyphen in their short name.
+- Names, templates and keys that are too long are refused in the form. Before, saving ended in a database error.
+- When the security settings of Moodle block the address of a site, *Test connection* says so instead of "Unexpected answer (0)".
+- Opening a linked page lost what Moodle remembers about the menus of a person.
+
 ## 0.2.1 (beta) - 2026-12-31
 
 - The activity log shows the names of the courses. It showed only their numbers.

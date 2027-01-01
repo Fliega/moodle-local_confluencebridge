@@ -52,4 +52,30 @@ class behat_local_confluencebridge extends behat_base {
             'url' => 'https://confluence.invalid/wiki/spaces/' . $space . '/pages/777', 'addedby' => 2, 'timecreated' => time()]);
         \local_confluencebridge\local\logger::log('sync', 'warning', 'One person was not found.', $courseid, $siteid, null);
     }
+
+    /**
+     * Sets what Confluence has answered for the linked page a moment ago, so that Moodle does not ask again.
+     *
+     * @Given the linked Confluence page has the title :title and the content:
+     * @param string $title Title of the page.
+     * @param \Behat\Gherkin\Node\PyStringNode $html Page as HTML.
+     */
+    public function the_linked_page_has_the_content(string $title, \Behat\Gherkin\Node\PyStringNode $html): void {
+        global $DB;
+        $link = $DB->get_record('local_confluencebridge_link', [], '*', MUST_EXIST);
+        \cache::make('local_confluencebridge', 'pagecontent')->set($link->siteid . '_777', json_encode([
+            'title' => $title, 'html' => $html->getRaw(), 'spaceid' => $link->spaceid,
+            'external' => 'https://confluence.invalid/wiki/spaces/' . $link->spacekey . '/pages/777']));
+    }
+
+    /**
+     * Ends the session of a person on the server, as after a long break.
+     *
+     * @When the session of :username ends for Confluence Bridge
+     * @param string $username
+     */
+    public function the_session_ends(string $username): void {
+        global $DB;
+        \core\session\manager::destroy_user_sessions($DB->get_field('user', 'id', ['username' => $username], MUST_EXIST));
+    }
 }

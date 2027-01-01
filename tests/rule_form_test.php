@@ -49,4 +49,24 @@ final class rule_form_test extends \advanced_testcase {
         $this->assertArrayHasKey('sharedspacekey', $form->validation(['linkmode' => 'existing'] + $data, []));
         $this->assertArrayHasKey('rolemap', $form->validation(['permmode' => 'users'] + $data, []));
     }
+
+    /**
+     * Texts that do not fit into the table are refused in the form, instead of ending in an error of the database.
+     */
+    public function test_long_values(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $siteid = $DB->insert_record('local_confluencebridge_site', (object) [
+            'name' => 'Wiki', 'siteurl' => 'https://a.atlassian.net', 'secret' => '']);
+        $data = ['name' => 'All courses', 'scopetype' => 0, 'permmode' => 'none', 'linkmode' => 'sharedspace', 'siteid' => $siteid,
+            'sharedspacekey' => 'BIO', 'parentpageid' => '12'];
+        $long = ['name' => 256, 'sharedspacekey' => 101, 'parentpageid' => 41, 'pagetitletemplate' => 256];
+        foreach ($long as $field => $length) {
+            foreach ([$length - 1 => true, $length => false] as $size => $fits) {
+                rule_form::mock_submit([$field => str_repeat('1', $size)] + $data);
+                $this->assertSame($fits, (bool) (new rule_form())->get_data(), "$field $size");
+            }
+        }
+    }
 }

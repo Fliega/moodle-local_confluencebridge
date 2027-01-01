@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3 (beta) - 2027-01-01
+
+- Every template and stylesheet names its copyright holder and licence, as Moodle asks for. Nothing changes in use.
+
 ## 0.2.2 (beta) - 2027-01-01
 
 Security:
